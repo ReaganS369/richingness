@@ -39,6 +39,7 @@ import {
 import { WebRepository } from '@repo/storage-web';
 import { IRepository } from '@repo/database';
 import { requestStoragePersistence } from './storageService';
+import { budgetTreeAmounts, recoverySources } from '../components/categoryShares';
 
 export type TabId = 'dashboard' | 'accounts' | 'budget' | 'transactions' | 'goals' | 'reports' | 'settings';
 export type SyncStatusType = 'offline' | 'connecting' | 'pulling' | 'pushing' | 'synced' | 'failed' | 'conflict' | 'syncing' | 'pending';
@@ -441,21 +442,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
 
     if (typeof window !== 'undefined') {
-      try {
-        if ('indexedDB' in window) {
-          window.indexedDB.deleteDatabase('RichingnessDB');
-          window.indexedDB.deleteDatabase('richingness');
-          if (typeof window.indexedDB.databases === 'function') {
-            const dbs = await window.indexedDB.databases();
-            for (const db of dbs) {
-              if (db.name) window.indexedDB.deleteDatabase(db.name);
-            }
-          }
-        }
-      } catch (e) {
-        console.warn('Failed to delete IndexedDB databases:', e);
-      }
-
       // 2. Clear all localStorage and sessionStorage
       try {
         localStorage.clear();
@@ -463,9 +449,64 @@ export const useAppStore = create<AppState>((set, get) => ({
       } catch (e) {
         console.warn('Failed to clear storage:', e);
       }
+
+      // 3. Delete IndexedDB databases
+      try {
+        if ('indexedDB' in window) {
+          const dbNames = ['RichingnessDB', 'richingness'];
+          if (typeof window.indexedDB.databases === 'function') {
+            try {
+              const dbs = await window.indexedDB.databases();
+              for (const db of dbs) {
+                if (db.name && !dbNames.includes(db.name)) dbNames.push(db.name);
+              }
+            } catch {
+              // Ignore databases listing errors
+            }
+          }
+          for (const name of dbNames) {
+            await new Promise<void>((resolve) => {
+              try {
+                const req = window.indexedDB.deleteDatabase(name);
+                req.onsuccess = () => resolve();
+                req.onerror = () => resolve();
+                req.onblocked = () => resolve();
+                setTimeout(resolve, 300);
+              } catch {
+                resolve();
+              }
+            });
+          }
+        }
+      } catch (e) {
+        console.warn('Failed to delete IndexedDB databases:', e);
+      }
+
+      // 4. Reset in-memory Zustand store
+      set({
+        session: DEFAULT_GUEST_SESSION,
+        syncStatus: 'offline',
+        theme: 'dark',
+        activeTab: 'dashboard',
+        historyAccountFilter: null,
+        accounts: [],
+        categories: [],
+        ledger: [],
+        goals: [],
+        incomeSources: [],
+        scheduledSpends: []
+      });
+
+      // 5. Force a hard reload to clean route
+      const cleanUrl = window.location.origin + window.location.pathname;
+      window.location.replace(cleanUrl);
+      setTimeout(() => {
+        window.location.reload();
+      }, 50);
+      return;
     }
 
-    // 3. Reset in-memory Zustand store
+    // 4. Reset in-memory Zustand store (SSR fallback)
     set({
       session: DEFAULT_GUEST_SESSION,
       syncStatus: 'offline',
@@ -479,11 +520,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       incomeSources: [],
       scheduledSpends: []
     });
-
-    // 4. Reload page cleanly
-    if (typeof window !== 'undefined') {
-      window.location.href = window.location.origin;
-    }
   },
 
   resetDatabaseToDefaults: async () => {
@@ -710,7 +746,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     }));
   },
 
-  addTransaction: async (accountId, type, amount, currency, categoryOrTargetId, _merchantName = 'Merchant', toAccountId = null, _purpose) => {
+  addTransaction: async (accountId, type, amount, currency, categoryOrTargetId, merchantName, toAccountId = null, purpose) => {
+    // Keep what the user typed (shop / person / note) so History can show it. Placeholder text isn't a real note.
+    const rawNote = (merchantName && merchantName !== 'Merchant' ? merchantName : purpose) || '';
+    const note = rawNote.trim() ? rawNote.trim().slice(0, 120) : null;
     const session = get().session;
     if (!globalRepository || !session) return;
     const scopedRepo = globalRepository.forUser(getUserKey(session));
@@ -726,7 +765,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         currency,
         1.0,
         date
-      );
+      ).map(op => ({ ...op, note }));
 
       await scopedRepo.runInTransaction(async (txn) => {
         for (const op of transferOps) {
@@ -744,7 +783,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       return;
     }
 
-    const newOp: LedgerOperation = {
+    const newOp: LedgerOperation & { note?: string | null } = {
       id,
       accountId,
       type,
@@ -753,7 +792,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       exchangeRate: 1.0,
       date,
       referenceId: categoryOrTargetId,
-      toAccountId
+      toAccountId,
+      note
     };
 
     await scopedRepo.runInTransaction(async (txn) => {
@@ -897,6 +937,8 @@ export const useAppStore = create<AppState>((set, get) => ({
 
     const updated = { ...cat, budgetAmount: amount };
     await scopedRepo.saveCategory(updated);
+    // Update the in-memory list too, so the screen shows the new share right away.
+    set(state => ({ categories: state.categories.map(c => (c.id === categoryId ? updated : c)) }));
 
     if (activeSyncEngine) {
       await activeSyncEngine.enqueueOperation('categories', 'update', updated as unknown as Record<string, unknown>);
@@ -904,68 +946,24 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   triggerRecovery: async (targetCategoryId, deficitAmount) => {
-    const session = get().session;
-    if (!globalRepository || !session) return;
-    const scopedRepo = globalRepository.forUser(getUserKey(session));
+    const state = get();
+    // Category moves are book-keeping inside the budget; attach them to the user's first live account.
+    const recoveryAccountId = state.accounts[0]?.id;
+    if (!recoveryAccountId) return;
 
-    const tree = get().getBudgetTree();
-    const sources: RecoverySource[] = [];
-
-    const collectSources = (nodes: CategoryNode[]) => {
-      for (const n of nodes) {
-        if (n.id !== targetCategoryId && n.totalAvailableAmount > 0n) {
-          sources.push({
-            categoryId: n.id,
-            name: n.name,
-            availableBalance: n.totalAvailableAmount,
-            priority: n.priority
-          });
-        }
-        if (n.children.length > 0) {
-          collectSources(n.children);
-        }
-      }
-    };
-    collectSources(tree);
-
+    // Same balances as the Home cards, so the suggestion matches what each category really has.
+    const sources: RecoverySource[] = recoverySources(
+      state.categories,
+      state.ledger,
+      new Set(state.accounts.map(a => a.id)),
+      targetCategoryId
+    );
     const moves = recommendRecovery(targetCategoryId, deficitAmount, sources);
-    const recoveryOps: LedgerOperation[] = [];
-    const timestamp = Date.now();
 
+    // Record each move as a normal borrow, so it shows as "Repay" and can be paid back from the Repay sheet.
     for (const move of moves) {
-      // Debit source category
-      recoveryOps.push({
-        id: `op-rec-debit-${timestamp}-${move.fromCategoryId}`,
-        accountId: 'acc-hdfc',
-        type: 'ADJUSTMENT',
-        amount: -move.amount,
-        currency: 'INR',
-        exchangeRate: 1.0,
-        date: new Date(),
-        referenceId: move.fromCategoryId
-      });
-
-      // Credit target category
-      recoveryOps.push({
-        id: `op-rec-credit-${timestamp}-${move.fromCategoryId}`,
-        accountId: 'acc-hdfc',
-        type: 'ADJUSTMENT',
-        amount: move.amount,
-        currency: 'INR',
-        exchangeRate: 1.0,
-        date: new Date(),
-        referenceId: targetCategoryId
-      });
+      await get().borrowFromCategory(move.fromCategoryId, targetCategoryId, move.amount, recoveryAccountId);
     }
-
-    await scopedRepo.runInTransaction(async (txn) => {
-      for (const op of recoveryOps) {
-        await txn.saveTransaction(op);
-        if (activeSyncEngine) {
-          await activeSyncEngine.enqueueOperation('ledger', 'insert', op as unknown as Record<string, unknown>);
-        }
-      }
-    });
   },
 
   addGoal: async (name, targetAmount, monthlyContribution, targetDate, linkedCategoryId) => {
@@ -1160,7 +1158,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     const session = get().session;
     if (!globalRepository || !session) return;
     const scopedRepo = globalRepository.forUser(getUserKey(session));
-    const timestamp = Date.now();
+    // Unique per move: "Repay all" records several moves back to back, often in the same millisecond,
+    // and saving reuses the id as the key (a repeated id would overwrite the earlier move).
+    // The debit and credit share the suffix so the Repay sheet can pair them.
+    const timestamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const debitOp: LedgerOperation = {
       id: `op-borrow-debit-${timestamp}`,
       accountId,
@@ -1182,8 +1183,12 @@ export const useAppStore = create<AppState>((set, get) => ({
       referenceId: toCategoryId
     };
     await scopedRepo.runInTransaction(async (txn) => {
-      await txn.saveTransaction(debitOp);
-      await txn.saveTransaction(creditOp);
+      for (const op of [debitOp, creditOp]) {
+        await txn.saveTransaction(op);
+        if (activeSyncEngine) {
+          await activeSyncEngine.enqueueOperation('ledger', 'insert', op as unknown as Record<string, unknown>);
+        }
+      }
     });
     set(state => {
       const existingIds = new Set(state.ledger.map(l => l.id));
@@ -1197,13 +1202,18 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (!globalRepository || !session) return;
     const scopedRepo = globalRepository.forUser(getUserKey(session));
     const currentLedger = get().ledger;
-    const expenses = currentLedger.filter(op => op.type === 'EXPENSE');
+    // Only this month's spends (and this month's borrowing between categories) — earlier months stay as history.
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+    const isThisMonth = (op: LedgerOperation) => new Date(op.date).getTime() >= monthStart;
+    const toRemove = currentLedger.filter(op => (op.type === 'EXPENSE' || op.type === 'ADJUSTMENT') && isThisMonth(op));
+    const removeIds = new Set(toRemove.map(op => op.id));
     await scopedRepo.runInTransaction(async (txn) => {
-      for (const op of expenses) {
+      for (const op of toRemove) {
         await txn.saveTransaction({ ...op, deletedAt: new Date().toISOString() } as unknown as LedgerOperation);
       }
     });
-    set({ ledger: currentLedger.filter(op => op.type !== 'EXPENSE') });
+    set({ ledger: currentLedger.filter(op => !removeIds.has(op.id)) });
   },
 
   resetAccountLedger: async () => {
@@ -1217,6 +1227,10 @@ export const useAppStore = create<AppState>((set, get) => ({
       }
     });
     set({ ledger: [] });
+    // Money parked in Default Category was tracked here too; clear it with the ledger.
+    if (typeof window !== 'undefined') {
+      try { localStorage.removeItem('richingness_unallocated_by_account_v1'); } catch { /* ignore */ }
+    }
   },
 
   resetAllData: async () => {
@@ -1231,7 +1245,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   getNetWorth: () => {
     const state = get();
     const bals = state.getBalances();
-    const rates = { INR: 1.0, USD: 83.5 };
+    // Every amount is recorded in rupees today, so don't convert any account (USD used to be multiplied by 83.5).
+    const rates: Record<string, number> = { INR: 1.0 };
+    for (const acc of state.accounts) rates[acc.currency] = 1.0;
     const summary = calculateNetWorth(state.accounts, bals, rates);
     return summary.netWorth;
   },
@@ -1239,23 +1255,11 @@ export const useAppStore = create<AppState>((set, get) => ({
   getBudgetTree: () => {
     const state = get();
     
-    const getSpentAmount = (catId: string): bigint => {
-      return state.ledger
-        .filter(op => op.referenceId === catId && op.type === 'EXPENSE')
-        .reduce((sum, op) => sum + op.amount, 0n);
-    };
-
-    const getAssignedAmount = (catId: string): bigint => {
-      const cat = state.categories.find(c => c.id === catId);
-      const base = cat ? cat.budgetAmount : 0n;
-      const adjustments = state.ledger
-        .filter(op => op.referenceId === catId && op.type === 'ADJUSTMENT')
-        .reduce((sum, op) => sum + op.amount, 0n);
-      return base + adjustments;
-    };
+    // budgetAmount holds each category's share (percent × 100), not money — use the same numbers as the Home cards.
+    const amounts = budgetTreeAmounts(state.categories, state.ledger, new Set(state.accounts.map(a => a.id)));
 
     const tree = buildCategoryTree(state.categories);
-    aggregateCategoryTree(tree, getSpentAmount, getAssignedAmount);
+    aggregateCategoryTree(tree, amounts.spent, amounts.assigned);
     return tree;
   },
 

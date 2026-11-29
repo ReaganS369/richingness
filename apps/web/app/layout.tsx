@@ -1,22 +1,26 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter, Outfit, JetBrains_Mono } from 'next/font/google';
+import { Parkinsans, Red_Hat_Text, Prompt } from 'next/font/google';
 import './global.css';
 
-const inter = Inter({
+// Brand type system: Parkinsans = titles, Red Hat Text = reading, Prompt = logo, money & buttons.
+const parkinsans = Parkinsans({
   subsets: ['latin'],
-  variable: '--font-body',
-  display: 'swap',
-});
-
-const outfit = Outfit({
-  subsets: ['latin'],
+  weight: ['500', '600', '700'],
   variable: '--font-display',
   display: 'swap',
 });
 
-const jetbrainsMono = JetBrains_Mono({
+const redHatText = Red_Hat_Text({
   subsets: ['latin'],
-  variable: '--font-mono',
+  weight: ['400', '500', '600'],
+  variable: '--font-body',
+  display: 'swap',
+});
+
+const prompt = Prompt({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-brand',
   display: 'swap',
 });
 
@@ -31,6 +35,7 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
   interactiveWidget: 'resizes-content',
+  themeColor: '#11150F',
 };
 
 export default function RootLayout({
@@ -40,7 +45,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className={`${inter.variable} ${outfit.variable} ${jetbrainsMono.variable} antialiased select-none`}>
+      <body className={`${parkinsans.variable} ${redHatText.variable} ${prompt.variable} antialiased select-none`}>
         {children}
       </body>
     </html>

@@ -21,6 +21,7 @@ import {
   Layers
 } from 'lucide-react';
 import { useAppStore } from '../app/store';
+import { categoryShares, isDefaultCategory } from './categoryShares';
 
 // ── Types ───────────────────────────────────────────────────────────────────
 export interface CategoryNodeAllocation {
@@ -195,8 +196,8 @@ const FEATURED_TEMPLATES: FeaturedTemplate[] = [
 
 // Helper: Colors for segmented distribution bar
 const CATEGORY_COLORS = [
-  '#8EBA55', // Olive green
-  '#4A90E2', // Blue
+  '#A3C559', // Olive green
+  '#C8DD98', // Blue
   '#F5A623', // Amber / Gold
   '#9B51E0', // Purple
   '#E056FD', // Pink
@@ -214,6 +215,7 @@ export function AccountCategoriesScreen({
   initialTab = 'global'
 }: AccountCategoriesScreenProps) {
   const { accounts, addAccount, updateAccountName, syncCategoryAllocations } = useAppStore();
+  const storeCategories = useAppStore(state => state.categories);
 
   const [isSavingAllocation, setIsSavingAllocation] = useState(false);
 
@@ -240,20 +242,38 @@ export function AccountCategoriesScreen({
   });
   const [isAccountDropdownOpen, setIsAccountDropdownOpen] = useState(false);
 
-  // Global hierarchical tree rules (loaded from localStorage or empty)
+  // Global rules: the saved tree, plus any of the user's categories it doesn't have yet (with their current share),
+  // so this screen always shows the same categories as Home.
   const [globalTree, setGlobalTree] = useState<CategoryNodeAllocation[]>(() => {
+    let saved: CategoryNodeAllocation[] = [];
     if (typeof window !== 'undefined') {
       try {
         const cached = localStorage.getItem('richingness_category_allocations_v2');
         if (cached) {
           const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed.globalTree)) return parsed.globalTree;
+          if (Array.isArray(parsed.globalTree)) saved = parsed.globalTree;
         }
       } catch {
         // Ignored
       }
     }
-    return [];
+    // Top-level percentages always come from the categories' current shares (what Home uses), so this
+    // screen never shows stale numbers. Saved rules only contribute their sub-category splits.
+    const shares = categoryShares(storeCategories);
+    const base = storeCategories.filter(c => !isDefaultCategory(c) && !c.parentId);
+    if (base.length === 0) return saved;
+    const savedByName = new Map(saved.map(n => [n.name.trim().toLowerCase(), n]));
+    return base.map(c => {
+      const rule = savedByName.get(c.name.trim().toLowerCase());
+      return {
+        id: rule?.id ?? c.id,
+        name: c.name,
+        percentage: Math.round((shares.get(c.id) ?? 0) * 100) / 100,
+        level: 1,
+        parentId: null,
+        children: rule?.children ?? [],
+      };
+    });
   });
 
   // Per-account hierarchical tree rules map
@@ -265,7 +285,6 @@ export function AccountCategoriesScreen({
   const [showAddAccountModal, setShowAddAccountModal] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [newAccountName, setNewAccountName] = useState('');
-  const [newAccountType, setNewAccountType] = useState<'checking' | 'savings' | 'credit' | 'cash'>('savings');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [showDiscardExitConfirm, setShowDiscardExitConfirm] = useState(false);
@@ -711,12 +730,12 @@ export function AccountCategoriesScreen({
   };
 
   return (
-    <div className="w-full md:max-w-xl lg:max-w-2xl md:mx-auto text-white animate-fade-in pb-8 px-1 sm:px-0">
+    <div className="w-full md:max-w-xl lg:max-w-2xl md:mx-auto text-fg animate-fade-in">
 
       {/* ── Toast Notification ── */}
       {toastMessage && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[#485F2C] text-white px-4 py-2.5 rounded-[12px] border border-[#6B8A44] shadow-2xl flex items-center gap-2 text-xs sm:text-sm font-semibold animate-fade-in">
-          <CheckCircle2 className="w-4 h-4 text-[#C5E89B] shrink-0" />
+        <div role="status" className="fixed top-4 left-1/2 -translate-x-1/2 z-[10030] max-w-[calc(100vw-2.5rem)] bg-surface text-fg px-4 py-2.5 rounded-lg border border-line-strong shadow-xl flex items-center gap-2 text-label font-medium animate-fade-in">
+          <CheckCircle2 className="w-4 h-4 text-brand shrink-0" />
           <span>{toastMessage}</span>
         </div>
       )}
@@ -726,20 +745,20 @@ export function AccountCategoriesScreen({
         <button
           type="button"
           onClick={handleBackOrCancel}
-          className="flex items-center gap-1 text-xs text-[#8F9E82] hover:text-white transition-colors cursor-pointer active:scale-95 py-1 px-1 -ml-1 font-medium"
+          className="flex items-center gap-1 text-xs text-sage hover:text-fg transition-colors cursor-pointer active:scale-95 py-1 px-1 -ml-1 font-medium"
         >
           <ChevronLeft className="w-4 h-4" />
           <span>Back</span>
         </button>
         <div className="flex items-center gap-2">
-          <h1 className="font-semibold text-sm text-white tracking-tight">
+          <h1 className="font-semibold text-sm text-fg tracking-tight">
             {activeTab === 'currencies' ? 'Manage Currencies' : 'Account & Categories'}
           </h1>
           <button
             type="button"
             onClick={() => setActiveTab(activeTab === 'currencies' ? 'global' : 'currencies')}
             className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-              activeTab === 'currencies' ? 'bg-[#4A622F] text-white shadow-sm' : 'text-[#8F9E82] hover:text-white hover:bg-white/[0.06]'
+              activeTab === 'currencies' ? 'bg-primary text-ink shadow-sm' : 'text-sage hover:text-fg hover:bg-fg/[0.06]'
             }`}
             title="Manage Currencies"
           >
@@ -749,7 +768,7 @@ export function AccountCategoriesScreen({
         <button
           type="button"
           onClick={handleBackOrCancel}
-          className="text-xs font-semibold text-[#8F9E82] hover:text-white transition-colors cursor-pointer active:scale-95 py-1 px-2 rounded-lg hover:bg-white/[0.05]"
+          className="text-xs font-semibold text-sage hover:text-fg transition-colors cursor-pointer active:scale-95 py-1 px-2 rounded-lg hover:bg-fg/[0.05]"
           title="Cancel and return to Settings"
         >
           Cancel
@@ -758,25 +777,25 @@ export function AccountCategoriesScreen({
 
       {/* ── Allocation Scope Header Card (Global Default + Optional Per-Account Checkbox) ── */}
       {activeTab !== 'currencies' && (
-        <div className="bg-[#151D11] border border-[#27351F] rounded-[14px] p-3 mb-3.5 space-y-2.5 shadow-sm">
+        <div className="bg-surface border border-line rounded-2xl p-4 mb-3 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                activeTab === 'per-account' ? 'bg-[#E87A24]/20 text-[#E87A24]' : 'bg-[#4A622F]/20 text-[#8EBA55]'
+                activeTab === 'per-account' ? 'bg-accent/20 text-alert' : 'bg-primary/20 text-brand'
               }`}>
                 {activeTab === 'per-account' ? <Wallet className="w-4 h-4" /> : <Globe className="w-4 h-4" />}
               </div>
               <div className="min-w-0">
-                <span className="text-xs font-bold text-white block truncate">
+                <span className="text-xs font-bold text-fg block truncate">
                   {activeTab === 'per-account' ? 'Custom Per-Account Rules' : 'Globally Allocated'}
                 </span>
-                <span className="text-[10px] text-[#7E9173] block truncate">
+                <span className="text-2xs text-sage-dim block truncate">
                   {activeTab === 'per-account' ? `Configuring custom split for ${activeAccountObj.name}` : 'By default, allocation applies across all accounts'}
                 </span>
               </div>
             </div>
 
-            <label className="flex items-center gap-1.5 cursor-pointer select-none bg-[#10160D] border border-[#26331E] px-2.5 py-1.5 rounded-xl hover:border-[#3E4F32] transition-colors shrink-0">
+            <label className="flex items-center gap-1.5 cursor-pointer select-none bg-canvas border border-line px-2.5 py-1.5 rounded-xl hover:border-line-strong transition-colors shrink-0">
               <input
                 type="checkbox"
                 checked={activeTab === 'per-account'}
@@ -791,19 +810,19 @@ export function AccountCategoriesScreen({
                     setActiveTab('global');
                   }
                 }}
-                className="accent-[#6B8F3C] w-3.5 h-3.5 rounded cursor-pointer"
+                className="accent-primary-pressed w-3.5 h-3.5 rounded cursor-pointer"
               />
-              <span className="text-[11px] font-semibold text-[#C5E89B]">Per-Account</span>
+              <span className="text-2xs font-semibold text-brand">Per-Account</span>
             </label>
           </div>
 
           {activeTab === 'per-account' && (
-            <div className="pt-2 border-t border-[#232F1B] flex items-center justify-between gap-2 animate-fade-in">
-              <span className="text-[11px] text-[#7E9173] font-medium">Select Account:</span>
+            <div className="pt-2 border-t border-line flex items-center justify-between gap-2 animate-fade-in">
+              <span className="text-2xs text-sage-dim font-medium">Select Account:</span>
               <select
                 value={selectedAccountId}
                 onChange={(e) => setSelectedAccountId(e.target.value)}
-                className="bg-[#1B2315] border border-[#2B3921] rounded-lg px-2.5 py-1 text-xs text-white outline-none cursor-pointer font-medium"
+                className="bg-surface-raised border border-line rounded-lg px-2.5 py-1 text-xs text-fg outline-none cursor-pointer font-medium"
               >
                 {accounts.map(a => (
                   <option key={a.id} value={a.id}>{a.name}</option>
@@ -823,14 +842,14 @@ export function AccountCategoriesScreen({
           {/* ── Global Scope Box (Figma Design) ── */}
           {activeTab === 'global' && (
             <div className="space-y-1.5">
-              <div className="bg-[#1A2315] border border-[#2C3B23] rounded-[12px] px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-white">
+              <div className="bg-surface border border-line rounded-lg px-4 py-3 flex items-center justify-between text-label font-medium text-fg">
                 <div className="flex items-center gap-2">
-                  <Globe className="w-3.5 h-3.5 text-[#8EBA55]" />
+                  <Globe className="w-3.5 h-3.5 text-brand" />
                   <span>All accounts</span>
                 </div>
               </div>
               <div className="px-0.5 pt-0.5">
-                <span className="text-xs font-bold text-white tracking-tight">
+                <span className="text-xs font-bold text-fg tracking-tight">
                   Allocation for all accounts
                 </span>
               </div>
@@ -842,7 +861,7 @@ export function AccountCategoriesScreen({
             <div className="space-y-2">
               <div className="relative">
                 {isRenamingAccount ? (
-                  <div className="flex items-center gap-2 bg-[#1A2315] border border-[#4A622F] rounded-[12px] px-3 py-2">
+                  <div className="flex items-center gap-2 bg-surface-raised border border-primary rounded-lg px-3 py-2">
                     <input
                       type="text"
                       autoFocus
@@ -856,7 +875,7 @@ export function AccountCategoriesScreen({
                         }
                         if (e.key === 'Escape') setIsRenamingAccount(false);
                       }}
-                      className="flex-1 bg-transparent text-xs font-semibold text-white outline-none"
+                      className="flex-1 bg-transparent text-xs font-semibold text-fg outline-none"
                     />
                     <button
                       onClick={async () => {
@@ -866,13 +885,13 @@ export function AccountCategoriesScreen({
                           showToast(`Account renamed to "${renamedTitle.trim()}"`);
                         }
                       }}
-                      className="text-[#8EBA55] hover:text-white p-1 cursor-pointer"
+                      className="text-brand hover:text-fg p-1 cursor-pointer"
                     >
                       <Check className="w-3.5 h-3.5" />
                     </button>
                     <button
                       onClick={() => setIsRenamingAccount(false)}
-                      className="text-[#8E8A82] hover:text-white p-1 cursor-pointer"
+                      className="text-sage hover:text-fg p-1 cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -881,16 +900,16 @@ export function AccountCategoriesScreen({
                   <div className="flex items-center gap-1.5">
                     <button
                       onClick={() => accountOptions.length > 1 && setIsAccountDropdownOpen(!isAccountDropdownOpen)}
-                      className={`flex-1 bg-[#1A2315] border border-[#2C3B23] rounded-[12px] px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-white transition-all ${
-                        accountOptions.length > 1 ? 'cursor-pointer hover:border-[#4A622F]' : 'cursor-default'
+                      className={`flex-1 bg-surface border border-line rounded-lg px-4 py-3 flex items-center justify-between text-label font-medium text-fg transition-all ${
+                        accountOptions.length > 1 ? 'cursor-pointer hover:border-primary' : 'cursor-default'
                       }`}
                     >
                       <div className="flex items-center gap-2">
-                        <Wallet className="w-3.5 h-3.5 text-[#8EBA55]" />
+                        <Wallet className="w-3.5 h-3.5 text-brand" />
                         <span>{activeAccountObj.name}</span>
                       </div>
                       {accountOptions.length > 1 && (
-                        <ChevronDown className={`w-3.5 h-3.5 text-[#7D8F72] transition-transform ${isAccountDropdownOpen ? 'rotate-180' : ''}`} />
+                        <ChevronDown className={`w-3.5 h-3.5 text-sage-dim transition-transform ${isAccountDropdownOpen ? 'rotate-180' : ''}`} />
                       )}
                     </button>
                     <button
@@ -898,7 +917,7 @@ export function AccountCategoriesScreen({
                         setRenamedTitle(activeAccountObj.name);
                         setIsRenamingAccount(true);
                       }}
-                      className="w-9 h-9 rounded-[12px] bg-[#1A2315] border border-[#2C3B23] hover:border-[#4A622F] flex items-center justify-center text-[#8EBA55] hover:text-white transition-all cursor-pointer shrink-0"
+                      className="w-9 h-9 rounded-lg bg-surface-raised border border-line hover:border-primary flex items-center justify-center text-brand hover:text-fg transition-all cursor-pointer shrink-0"
                       title="Rename account"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
@@ -907,7 +926,7 @@ export function AccountCategoriesScreen({
                 )}
 
                 {isAccountDropdownOpen && (
-                  <div className="absolute top-12 left-0 right-0 z-30 bg-[#1A2315] border border-[#334428] rounded-[12px] shadow-2xl py-1 animate-fade-in overflow-hidden">
+                  <div className="absolute top-12 left-0 right-0 z-30 bg-surface-raised border border-line-strong rounded-lg shadow-2xl py-1 animate-fade-in overflow-hidden">
                     {accountOptions.map(acct => (
                       <button
                         key={acct.id}
@@ -916,7 +935,7 @@ export function AccountCategoriesScreen({
                           setIsAccountDropdownOpen(false);
                         }}
                         className={`w-full px-3.5 py-2 text-left text-xs font-medium flex items-center justify-between cursor-pointer ${
-                          selectedAccountId === acct.id ? 'bg-[#4A622F] text-white' : 'text-[#8A9A80] hover:bg-white/[0.04]'
+                          selectedAccountId === acct.id ? 'bg-primary text-ink' : 'text-sage hover:bg-fg/[0.04]'
                         }`}
                       >
                         <span>{acct.name}</span>
@@ -930,7 +949,7 @@ export function AccountCategoriesScreen({
               <div className="flex items-center justify-between px-0.5">
                 <button
                   onClick={() => setShowAddAccountModal(true)}
-                  className="text-xs text-[#8EBA55] hover:text-[#A6D66B] font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+                  className="text-xs text-brand hover:text-brand font-semibold flex items-center gap-1 cursor-pointer transition-colors"
                 >
                   <Plus className="w-3 h-3" />
                   <span>Add account</span>
@@ -938,7 +957,7 @@ export function AccountCategoriesScreen({
               </div>
 
               <div className="px-0.5 pt-0.5">
-                <span className="text-xs font-bold text-white tracking-tight">
+                <span className="text-xs font-bold text-fg tracking-tight">
                   Allocation for this account
                 </span>
               </div>
@@ -948,23 +967,23 @@ export function AccountCategoriesScreen({
           {/* (Note: Version 2 Precision Slider is preserved in codebase archives for future reuse if needed) */}
 
           {/* ── SLEEK COMPACT ALLOCATION INDICATOR (Minimal vertical space) ── */}
-          <div className="bg-[#172013] border border-[#283620] rounded-[12px] p-2.5 space-y-2 shadow-sm">
+          <div className="bg-surface border border-line rounded-2xl p-4 space-y-2.5">
             <div className="flex items-center justify-between text-xs">
               <div className="flex items-center gap-2 min-w-0">
                 <span className={`w-2 h-2 rounded-full shrink-0 ${
-                  isTotal100 ? 'bg-[#A8E063] shadow-[0_0_8px_rgba(168,224,99,0.5)]' : totalPercentage > 100 ? 'bg-rose-400' : 'bg-[#F2811D]'
+                  isTotal100 ? 'bg-primary shadow-[0_0_8px_rgba(163,197,89,0.5)]' : totalPercentage > 100 ? 'bg-danger' : 'bg-accent'
                 }`} />
                 <div className="truncate">
                   {isTotal100 ? (
-                    <span className="font-bold text-[#A8E063] text-xs">
+                    <span className="font-bold text-brand text-xs">
                       100% Balanced ✓
                     </span>
                   ) : totalPercentage < 100 ? (
-                    <span className="text-white/90 font-medium text-xs">
-                      <strong className="text-white font-bold">{totalPercentage}%</strong> allocated · <span className="text-[#A5E265] font-semibold">{remainingTo100}% left</span>
+                    <span className="text-fg/90 font-medium text-xs">
+                      <strong className="text-fg font-bold">{totalPercentage}%</strong> allocated · <span className="text-brand font-semibold">{remainingTo100}% left</span>
                     </span>
                   ) : (
-                    <span className="text-rose-400 font-bold text-xs">
+                    <span className="text-danger font-bold text-xs">
                       {totalPercentage}% (Over by {totalPercentage - 100}%)
                     </span>
                   )}
@@ -974,7 +993,7 @@ export function AccountCategoriesScreen({
               {!isTotal100 && (
                 <button
                   onClick={handleAutoBalanceCurrentLevel}
-                  className="px-2 py-0.5 rounded-[6px] bg-[#364923] hover:bg-[#465F2D] text-[#C5E89B] text-[10px] font-bold border border-[#4C6432] transition-all cursor-pointer flex items-center gap-1 shrink-0 active:scale-95"
+                  className="px-2 py-0.5 rounded-md bg-primary/20 hover:bg-primary/20 text-brand text-2xs font-bold border border-primary/30 transition-all cursor-pointer flex items-center gap-1 shrink-0 active:scale-95"
                 >
                   <Sparkles className="w-2.5 h-2.5" />
                   <span>Auto-Balance</span>
@@ -983,7 +1002,7 @@ export function AccountCategoriesScreen({
             </div>
 
             {/* Segmented Color Breakdown Bar */}
-            <div className="w-full h-1.5 bg-[#10160D] rounded-full overflow-hidden flex items-center">
+            <div className="w-full h-1.5 bg-canvas rounded-full overflow-hidden flex items-center">
               {activeLevelNodes.map((cat, idx) => {
                 const color = CATEGORY_COLORS[idx % CATEGORY_COLORS.length];
                 const widthPercent = Math.max(0, Math.min(100, cat.percentage));
@@ -999,7 +1018,7 @@ export function AccountCategoriesScreen({
               {remainingTo100 > 0 && (
                 <div
                   style={{ width: `${remainingTo100}%` }}
-                  className="h-full bg-white/10"
+                  className="h-full bg-fg/10"
                   title={`Unallocated: ${remainingTo100}%`}
                 />
               )}
@@ -1008,12 +1027,12 @@ export function AccountCategoriesScreen({
 
           {/* ── Hierarchy Level Dropdown (Clean Home-Page Style) ── */}
           <div className="space-y-1 pt-0.5">
-            <label className="text-[11px] font-semibold text-[#7E9173] flex items-center justify-between">
+            <label className="text-2xs font-semibold text-sage-dim flex items-center justify-between">
               <span className="flex items-center gap-1.5">
-                <Layers className="w-3 h-3 text-[#A8E063]" />
+                <Layers className="w-3 h-3 text-brand" />
                 <span>Hierarchy Level</span>
               </span>
-              <span className="text-[10px] text-[#A8E063] font-bold">
+              <span className="text-2xs text-brand font-bold">
                 {navigationPath.length === 0 ? 'Root (Level 1)' : `Level ${navigationPath.length + 1}`}
               </span>
             </label>
@@ -1042,7 +1061,7 @@ export function AccountCategoriesScreen({
                     }
                   }
                 }}
-                className="w-full bg-[#161E12] border border-[#2B3921] focus:border-[#4A622F] rounded-[12px] px-3.5 py-2.5 text-xs font-semibold text-white outline-none cursor-pointer appearance-none pr-8 transition-colors shadow-xs"
+                className="field appearance-none"
               >
                 <option value="__root__">📁 Level 1: All Categories (Root)</option>
                 {activeTree.map(cat => (
@@ -1058,18 +1077,18 @@ export function AccountCategoriesScreen({
                   </React.Fragment>
                 ))}
               </select>
-              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#7E9173] pointer-events-none" />
+              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sage-dim pointer-events-none" />
             </div>
           </div>
 
           {/* ── Refined Breadcrumb & Level Path ── */}
-          <div className="bg-[#141C10] border border-[#232F1B] rounded-[12px] px-3.5 py-2 flex items-center justify-between text-xs">
+          <div className="bg-surface border border-line rounded-lg px-4 py-2.5 flex items-center justify-between text-xs">
             <div className="flex items-center gap-1.5 flex-wrap min-w-0">
               <button
                 type="button"
                 onClick={() => setNavigationPath([])}
                 className={`transition-colors cursor-pointer text-xs ${
-                  navigationPath.length === 0 ? 'text-[#A8E063] font-bold' : 'text-[#7D8F72] hover:text-white font-medium'
+                  navigationPath.length === 0 ? 'text-brand font-bold' : 'text-sage-dim hover:text-fg font-medium'
                 }`}
               >
                 All Categories
@@ -1079,12 +1098,12 @@ export function AccountCategoriesScreen({
                 const isLast = idx === breadcrumbChain.length - 1;
                 return (
                   <React.Fragment key={bc.id}>
-                    <ChevronRight className="w-3.5 h-3.5 text-[#506346] shrink-0" />
+                    <ChevronRight className="w-3.5 h-3.5 text-sage-dim shrink-0" />
                     <button
                       type="button"
                       onClick={() => setNavigationPath(navigationPath.slice(0, idx + 1))}
                       className={`truncate max-w-[120px] transition-colors cursor-pointer text-xs ${
-                        isLast ? 'text-[#A8E063] font-bold' : 'text-[#7D8F72] hover:text-white font-medium'
+                        isLast ? 'text-brand font-bold' : 'text-sage-dim hover:text-fg font-medium'
                       }`}
                     >
                       {bc.name}
@@ -1098,13 +1117,13 @@ export function AccountCategoriesScreen({
               <button
                 type="button"
                 onClick={() => setNavigationPath(prev => prev.slice(0, -1))}
-                className="text-[11px] text-[#A8E063] hover:underline flex items-center gap-0.5 shrink-0 cursor-pointer font-medium"
+                className="text-2xs text-brand hover:underline flex items-center gap-0.5 shrink-0 cursor-pointer font-medium"
               >
                 <ChevronLeft className="w-3 h-3" />
                 <span>Up</span>
               </button>
             ) : (
-              <span className="text-[10px] font-medium text-[#657858] shrink-0">
+              <span className="text-2xs font-medium text-sage-dim shrink-0">
                 Root Level
               </span>
             )}
@@ -1112,22 +1131,22 @@ export function AccountCategoriesScreen({
 
           {/* Context Note when inside a Subcategory */}
           {parentNode && (
-            <div className="flex items-center justify-between px-1 text-[11px] text-[#8EA083]">
+            <div className="flex items-center justify-between px-1 text-2xs text-sage">
               <span>
-                Subcategories inside <strong className="text-white">{parentNode.name}</strong> ({parentNode.percentage}% of parent)
+                Subcategories inside <strong className="text-fg">{parentNode.name}</strong> ({parentNode.percentage}% of parent)
               </span>
             </div>
           )}
 
           {/* ── Category List Header & Add Button ── */}
           <div className="flex items-center justify-between px-0.5 pt-1">
-            <span className="text-xs font-bold text-white tracking-tight">
+            <span className="text-xs font-bold text-fg tracking-tight">
               {parentNode ? `${parentNode.name} Subcategories` : 'Categories'}
             </span>
             <button
               type="button"
               onClick={() => setShowAddCategoryModal(true)}
-              className="text-xs font-semibold text-[#8EBA55] hover:text-[#A8E063] flex items-center gap-1 cursor-pointer transition-colors"
+              className="text-xs font-semibold text-brand hover:text-brand flex items-center gap-1 cursor-pointer transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{parentNode ? 'Add Subcategory' : 'Add Category'}</span>
@@ -1137,13 +1156,13 @@ export function AccountCategoriesScreen({
           {/* ── Categories Allocation Rows ── */}
           <div className="space-y-2.5">
             {activeLevelNodes.length === 0 ? (
-              <div className="bg-[#171F13] border border-[#26331F] rounded-[14px] p-6 text-center space-y-3">
-                <div className="w-12 h-12 rounded-full bg-[#202B1A] border border-[#304026] flex items-center justify-center mx-auto text-[#8E8A82]">
-                  <LayoutTemplate className="w-6 h-6 text-[#A8E063]" />
+              <div className="bg-surface border border-line rounded-2xl p-6 text-center space-y-3">
+                <div className="w-12 h-12 rounded-full bg-surface-raised border border-line-strong flex items-center justify-center mx-auto text-sage">
+                  <LayoutTemplate className="w-6 h-6 text-brand" />
                 </div>
                 <div>
-                  <h4 className="text-sm font-bold text-white">No categories configured yet</h4>
-                  <p className="text-xs text-[#8E8A82] mt-1 max-w-xs mx-auto">
+                  <h4 className="text-sm font-bold text-fg">No categories configured yet</h4>
+                  <p className="text-xs text-sage mt-1 max-w-xs mx-auto">
                     Add your first category below, or apply a template from the template section to speed up setup.
                   </p>
                 </div>
@@ -1151,7 +1170,7 @@ export function AccountCategoriesScreen({
                   <button
                     type="button"
                     onClick={() => setShowAddCategoryModal(true)}
-                    className="py-2.5 px-5 rounded-[10px] bg-[#4A622F] hover:bg-[#587538] text-white text-xs font-semibold cursor-pointer active:scale-95 transition-all"
+                    className="btn btn-primary"
                   >
                     + Add Category
                   </button>
@@ -1167,10 +1186,10 @@ export function AccountCategoriesScreen({
               return (
                 <div
                   key={category.id}
-                  className="bg-[#171F13] border border-[#26331F] rounded-[14px] overflow-hidden transition-all shadow-sm"
+                  className="bg-surface border border-line rounded-2xl overflow-hidden transition-all"
                 >
                   {/* Category Header Row: Color + Name / Inline Edit + Spend/Edit Segmented Tabs */}
-                  <div className="flex items-center justify-between px-3.5 pt-3 pb-2.5 gap-2 border-b border-[#202B1A]">
+                  <div className="flex items-center justify-between px-4 py-3 gap-2 border-b border-line">
                     <div className="flex items-center gap-2 min-w-0 flex-1">
                       <div
                         className="w-2.5 h-2.5 rounded-full shrink-0"
@@ -1187,12 +1206,12 @@ export function AccountCategoriesScreen({
                               if (e.key === 'Enter') handleRenameCategory(category.id, editingCatName);
                               if (e.key === 'Escape') setEditingCatId(null);
                             }}
-                            className="bg-[#10160D] border border-[#4A622F] rounded-lg px-2.5 py-1 text-xs font-semibold text-white outline-none w-full max-w-[150px]"
+                            className="bg-canvas border border-primary rounded-lg px-2.5 py-1 text-xs font-semibold text-fg outline-none w-full max-w-[150px]"
                           />
                           <button
                             type="button"
                             onClick={() => handleRenameCategory(category.id, editingCatName)}
-                            className="p-1 rounded-md bg-[#4A622F] hover:bg-[#587538] text-white cursor-pointer active:scale-95"
+                            className="p-1 rounded-md bg-primary hover:bg-primary-hover text-ink cursor-pointer active:scale-95"
                             title="Save name"
                           >
                             <Check className="w-3.5 h-3.5" />
@@ -1200,28 +1219,28 @@ export function AccountCategoriesScreen({
                           <button
                             type="button"
                             onClick={() => setEditingCatId(null)}
-                            className="p-1 rounded-md bg-[#20271A] hover:bg-white/10 text-[#8E8A82] cursor-pointer active:scale-95"
+                            className="p-1 rounded-md bg-surface-raised hover:bg-fg/10 text-sage cursor-pointer active:scale-95"
                             title="Cancel"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       ) : (
-                        <span className="font-semibold text-white/95 text-sm truncate">
+                        <span className="font-semibold text-fg/95 text-sm truncate">
                           {category.name}
                         </span>
                       )}
                     </div>
 
                     {/* Spend / Edit Segmented Control */}
-                    <div className="flex items-center bg-[#10160D] border border-[#2B3921] rounded-[8px] p-0.5 shrink-0">
+                    <div className="flex items-center bg-canvas border border-line rounded-md p-0.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => setRowTabs(prev => ({ ...prev, [category.id]: 'spend' }))}
-                        className={`flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-[11px] font-semibold transition-all cursor-pointer ${
+                        className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-2xs font-semibold transition-all cursor-pointer ${
                           rowTab === 'spend'
-                            ? 'bg-[#4A622F] text-white shadow-xs'
-                            : 'text-[#829577] hover:text-white'
+                            ? 'bg-primary text-ink shadow-xs'
+                            : 'text-sage hover:text-fg'
                         }`}
                       >
                         <ShoppingCart className="w-3 h-3" />
@@ -1233,10 +1252,10 @@ export function AccountCategoriesScreen({
                           setRowTabs(prev => ({ ...prev, [category.id]: 'edit' }));
                           setEditingCatId(null);
                         }}
-                        className={`flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-[11px] font-semibold transition-all cursor-pointer ${
+                        className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-2xs font-semibold transition-all cursor-pointer ${
                           rowTab === 'edit'
-                            ? 'bg-[#4A622F] text-white shadow-xs'
-                            : 'text-[#829577] hover:text-white'
+                            ? 'bg-primary text-ink shadow-xs'
+                            : 'text-sage hover:text-fg'
                         }`}
                       >
                         <Edit2 className="w-3 h-3" />
@@ -1255,14 +1274,14 @@ export function AccountCategoriesScreen({
                           onClick={() => handleDrillDown(category)}
                           className={`text-xs font-medium flex items-center gap-1 py-1 px-2.5 rounded-lg transition-colors cursor-pointer ${
                             hasChildren
-                              ? 'text-[#A8E063] bg-[#222E1A] hover:bg-[#2B3B21]'
-                              : 'text-[#7D8F72] hover:text-[#A8E063] hover:bg-white/[0.04]'
+                              ? 'text-brand bg-primary/15 hover:bg-primary/15'
+                              : 'text-sage-dim hover:text-brand hover:bg-fg/[0.04]'
                           }`}
                         >
                           {hasChildren ? (
                             <>
                               <span>{childCount} subcategories</span>
-                              <ChevronRight className="w-3.5 h-3.5 text-[#A8E063]" />
+                              <ChevronRight className="w-3.5 h-3.5 text-brand" />
                             </>
                           ) : (
                             <>
@@ -1271,24 +1290,24 @@ export function AccountCategoriesScreen({
                             </>
                           )}
                         </button>
-                        <span className="text-xs text-[#829577]">
-                          Allocation: <strong className="text-white font-bold">{category.percentage}%</strong>
+                        <span className="text-xs text-sage">
+                          Allocation: <strong className="text-fg font-bold">{category.percentage}%</strong>
                         </span>
                       </div>
 
                       {/* Stepper Pill */}
                       <div className="flex items-center justify-between gap-3">
-                        <span className="text-[11px] text-[#7E9173] font-medium">Adjust Level Share:</span>
-                        <div className="flex items-center bg-[#11170D] border border-[#2B3921] rounded-[10px] overflow-hidden shadow-inner shrink-0">
+                        <span className="text-2xs text-sage-dim font-medium">Adjust Level Share:</span>
+                        <div className="flex items-center bg-canvas border border-line rounded-lg overflow-hidden shrink-0">
                           <button
                             type="button"
                             onClick={() => updatePercentageNonDestructive(category.id, category.percentage - 5)}
-                            className="w-10 h-8 flex items-center justify-center text-white/80 hover:text-white hover:bg-white/[0.07] active:bg-white/[0.15] text-base font-bold transition-all cursor-pointer active:scale-95"
+                            className="w-11 h-10 flex items-center justify-center text-fg/80 hover:text-fg hover:bg-fg/[0.07] active:bg-fg/[0.15] text-base font-bold transition-all cursor-pointer active:scale-95"
                             title="Decrease 5%"
                           >
                             −
                           </button>
-                          <div className="w-14 h-8 flex items-center justify-center border-x border-[#2B3921] bg-[#0E130B] px-1">
+                          <div className="w-14 h-10 flex items-center justify-center border-x border-line bg-canvas px-1">
                             <input
                               type="text"
                               inputMode="numeric"
@@ -1298,14 +1317,14 @@ export function AccountCategoriesScreen({
                                 const clean = e.target.value.replace(/\D/g, '');
                                 updatePercentageNonDestructive(category.id, clean === '' ? 0 : Number(clean));
                               }}
-                              className="no-spin w-8 bg-transparent text-white text-center outline-none font-bold text-xs"
+                              className="no-spin w-8 bg-transparent text-fg text-center outline-none font-bold text-xs"
                             />
-                            <span className="text-[#7E9173] text-[11px] font-semibold">%</span>
+                            <span className="text-sage-dim text-2xs font-semibold">%</span>
                           </div>
                           <button
                             type="button"
                             onClick={() => updatePercentageNonDestructive(category.id, category.percentage + 5)}
-                            className="w-10 h-8 flex items-center justify-center text-white/80 hover:text-white hover:bg-white/[0.07] active:bg-white/[0.15] text-base font-bold transition-all cursor-pointer active:scale-95"
+                            className="w-11 h-10 flex items-center justify-center text-fg/80 hover:text-fg hover:bg-fg/[0.07] active:bg-fg/[0.15] text-base font-bold transition-all cursor-pointer active:scale-95"
                             title="Increase 5%"
                           >
                             +
@@ -1320,7 +1339,7 @@ export function AccountCategoriesScreen({
                     <div className="p-3.5 space-y-3 animate-fade-in">
                       {/* 1. Edit Name Row */}
                       <div className="space-y-1">
-                        <span className="text-[11px] text-[#7E9173] font-semibold">Rename Category</span>
+                        <span className="text-2xs text-sage-dim font-semibold">Rename Category</span>
                         <div className="flex items-center gap-2">
                           {editingCatId === category.id ? (
                             <div className="flex items-center gap-1.5 flex-1">
@@ -1333,12 +1352,12 @@ export function AccountCategoriesScreen({
                                   if (e.key === 'Enter') handleRenameCategory(category.id, editingCatName);
                                   if (e.key === 'Escape') setEditingCatId(null);
                                 }}
-                                className="flex-1 bg-[#10160D] border border-[#4A622F] rounded-lg px-3 py-1.5 text-xs text-white outline-none font-semibold"
+                                className="flex-1 bg-canvas border border-primary rounded-lg px-3 py-1.5 text-xs text-fg outline-none font-semibold"
                               />
                               <button
                                 type="button"
                                 onClick={() => handleRenameCategory(category.id, editingCatName)}
-                                className="px-2.5 py-1.5 rounded-lg bg-[#4A622F] hover:bg-[#587538] text-white text-xs font-semibold cursor-pointer active:scale-95 flex items-center gap-1"
+                                className="px-2.5 py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-ink text-xs font-semibold cursor-pointer active:scale-95 flex items-center gap-1"
                               >
                                 <Check className="w-3.5 h-3.5" />
                                 <span>Save</span>
@@ -1346,7 +1365,7 @@ export function AccountCategoriesScreen({
                               <button
                                 type="button"
                                 onClick={() => setEditingCatId(null)}
-                                className="p-1.5 rounded-lg bg-[#20271A] hover:bg-white/10 text-[#8E8A82] cursor-pointer"
+                                className="p-1.5 rounded-lg bg-surface-raised hover:bg-fg/10 text-sage cursor-pointer"
                               >
                                 <X className="w-3.5 h-3.5" />
                               </button>
@@ -1358,10 +1377,10 @@ export function AccountCategoriesScreen({
                                 setEditingCatId(category.id);
                                 setEditingCatName(category.name);
                               }}
-                              className="flex-1 flex items-center justify-between bg-[#12180E] border border-[#2B3822] hover:border-[#4A622F] rounded-lg px-3 py-2 text-xs text-white font-semibold transition-colors cursor-pointer"
+                              className="flex-1 flex items-center justify-between bg-canvas border border-line hover:border-primary rounded-lg px-3 py-2 text-xs text-fg font-semibold transition-colors cursor-pointer"
                             >
                               <span>{category.name}</span>
-                              <div className="flex items-center gap-1 text-[11px] text-[#A8E063]">
+                              <div className="flex items-center gap-1 text-2xs text-brand">
                                 <PenLine className="w-3 h-3" />
                                 <span>Edit Name</span>
                               </div>
@@ -1372,12 +1391,12 @@ export function AccountCategoriesScreen({
 
                       {/* 2. Allocation Stepper */}
                       <div className="space-y-1">
-                        <span className="text-[11px] text-[#7E9173] font-semibold">Allocation Percentage</span>
-                        <div className="flex items-center justify-between bg-[#11170D] border border-[#2B3921] rounded-[10px] overflow-hidden p-1 shadow-inner">
+                        <span className="text-2xs text-sage-dim font-semibold">Allocation Percentage</span>
+                        <div className="flex items-center justify-between bg-canvas border border-line rounded-lg overflow-hidden p-1">
                           <button
                             type="button"
                             onClick={() => updatePercentageNonDestructive(category.id, category.percentage - 5)}
-                            className="w-10 h-8 flex items-center justify-center text-white/80 hover:text-white hover:bg-white/[0.07] active:bg-white/[0.15] text-base font-bold transition-all cursor-pointer active:scale-95"
+                            className="w-11 h-10 flex items-center justify-center text-fg/80 hover:text-fg hover:bg-fg/[0.07] active:bg-fg/[0.15] text-base font-bold transition-all cursor-pointer active:scale-95"
                           >
                             −
                           </button>
@@ -1391,14 +1410,14 @@ export function AccountCategoriesScreen({
                                 const clean = e.target.value.replace(/\D/g, '');
                                 updatePercentageNonDestructive(category.id, clean === '' ? 0 : Number(clean));
                               }}
-                              className="no-spin w-10 bg-transparent text-white text-center outline-none font-bold text-xs"
+                              className="no-spin w-10 bg-transparent text-fg text-center outline-none font-bold text-xs"
                             />
-                            <span className="text-[#7E9173] text-[11px] font-semibold">%</span>
+                            <span className="text-sage-dim text-2xs font-semibold">%</span>
                           </div>
                           <button
                             type="button"
                             onClick={() => updatePercentageNonDestructive(category.id, category.percentage + 5)}
-                            className="w-10 h-8 flex items-center justify-center text-white/80 hover:text-white hover:bg-white/[0.07] active:bg-white/[0.15] text-base font-bold transition-all cursor-pointer active:scale-95"
+                            className="w-11 h-10 flex items-center justify-center text-fg/80 hover:text-fg hover:bg-fg/[0.07] active:bg-fg/[0.15] text-base font-bold transition-all cursor-pointer active:scale-95"
                           >
                             +
                           </button>
@@ -1410,7 +1429,7 @@ export function AccountCategoriesScreen({
                         <button
                           type="button"
                           onClick={() => handleRemoveCategory(category.id)}
-                          className="w-full py-2 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-rose-400 hover:text-rose-300 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors active:scale-98"
+                          className="btn btn-danger btn-sm w-full"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           <span>Delete Category</span>
@@ -1425,15 +1444,15 @@ export function AccountCategoriesScreen({
           </div>
 
           {/* ── Level Total Summary ── */}
-          <div className="flex items-center justify-between pt-2 border-t border-[#232F1B]">
-            <span className="font-bold text-xs text-white">
+          <div className="flex items-center justify-between pt-2 border-t border-line">
+            <span className="font-bold text-xs text-fg">
               Level {currentLevelNumber} Total
             </span>
             <div className="flex items-center gap-2">
               {!isTotal100 && (
                 <button
                   onClick={handleAutoBalanceCurrentLevel}
-                  className="text-[10px] bg-[#3B5026] text-[#C5E89B] px-2 py-0.5 rounded-md font-bold hover:bg-[#4B6630] border border-[#4E6B34] transition-all cursor-pointer flex items-center gap-1 shadow-sm"
+                  className="text-2xs bg-primary/20 text-brand px-2 py-0.5 rounded-md font-bold hover:bg-primary/20 border border-primary/50 transition-all cursor-pointer flex items-center gap-1 shadow-sm"
                   title="Auto balance to 100%"
                 >
                   <Sparkles className="w-2.5 h-2.5" />
@@ -1442,7 +1461,7 @@ export function AccountCategoriesScreen({
               )}
               <span
                 className={`font-extrabold text-sm num-display tracking-tight ${
-                  isTotal100 ? 'text-[#A8E063]' : 'text-[#F2811D]'
+                  isTotal100 ? 'text-brand' : 'text-alert'
                 }`}
               >
                 {totalPercentage}%
@@ -1452,10 +1471,10 @@ export function AccountCategoriesScreen({
 
           {/* Warning banner if not 100% */}
           {!isTotal100 && (
-            <div className="bg-[#241B12] border border-[#5E3812] rounded-[10px] p-2.5 text-xs flex items-center justify-between gap-2 animate-fade-in shadow-sm">
+            <div className="bg-accent/15 border border-accent/30 rounded-lg p-3 text-xs flex items-center justify-between gap-2 animate-fade-in">
               <div className="flex items-center gap-2 min-w-0">
-                <AlertTriangle className="w-3.5 h-3.5 text-[#F2811D] shrink-0" />
-                <span className="text-[11px] text-[#E0B496] truncate">
+                <AlertTriangle className="w-3.5 h-3.5 text-alert shrink-0" />
+                <span className="text-2xs text-alert truncate">
                   {totalPercentage < 100
                     ? `${100 - totalPercentage}% unassigned at this level`
                     : `Over-allocated by ${totalPercentage - 100}%`}
@@ -1463,7 +1482,7 @@ export function AccountCategoriesScreen({
               </div>
               <button
                 onClick={handleAutoBalanceCurrentLevel}
-                className="px-2.5 py-1 rounded-[6px] bg-[#F2811D] hover:bg-[#FF8F2D] text-black font-extrabold text-[10px] transition-all cursor-pointer shrink-0"
+                className="px-2.5 py-1 rounded-md bg-accent hover:bg-accent text-ink font-extrabold text-2xs transition-all cursor-pointer shrink-0"
               >
                 Auto-Fix
               </button>
@@ -1476,7 +1495,7 @@ export function AccountCategoriesScreen({
               <button
                 type="button"
                 onClick={handleBackOrCancel}
-                className="flex-1 py-3.5 rounded-[12px] bg-[#1B2317] hover:bg-[#253020] text-[#8E9E82] hover:text-white font-semibold text-xs border border-[#2B3921] transition-all cursor-pointer text-center"
+                className="btn btn-outline flex-1"
               >
                 Cancel
               </button>
@@ -1484,9 +1503,9 @@ export function AccountCategoriesScreen({
                 type="button"
                 onClick={handleSaveAllocation}
                 disabled={isSavingAllocation || activeLevelNodes.length === 0}
-                className={`flex-[2] py-3.5 rounded-[12px] bg-[#F2811D] hover:bg-[#FF8E2E] active:scale-[0.99] text-[#11130E] font-bold text-sm shadow-md transition-all text-center ${
+                className={`btn btn-primary flex-[2] ${
                   (isSavingAllocation || activeLevelNodes.length === 0)
-                    ? 'opacity-50 cursor-not-allowed bg-[#704822] text-white/60'
+                    ? 'opacity-50 cursor-not-allowed bg-accent/15 text-fg/60'
                     : 'cursor-pointer'
                 }`}
                 title={activeLevelNodes.length === 0 ? 'Add at least one category before saving' : ''}
@@ -1498,25 +1517,25 @@ export function AccountCategoriesScreen({
             <div className="space-y-1">
               <button
                 onClick={applyDefaultAllocation}
-                className="w-full py-2.5 rounded-[12px] bg-[#314221] hover:bg-[#3B5027] active:scale-[0.99] text-white font-semibold text-xs transition-all border border-[#4A622F] cursor-pointer text-center"
+                className="w-full py-2.5 rounded-lg bg-primary/15 hover:bg-primary/20 active:scale-[0.99] text-fg font-semibold text-xs transition-all border border-primary cursor-pointer text-center"
               >
                 Use Default Allocation
               </button>
-              <p className="text-[11px] text-[#788A6E] text-center">
+              <p className="text-2xs text-sage-dim text-center">
                 Quickly apply standard settings without visiting library
               </p>
             </div>
           </div>
 
           {/* ── Featured Template Card (Figma Exact) ── */}
-          <div className="bg-[#1A2214] border border-[#2B3822] rounded-[14px] p-4 space-y-2 mt-4 shadow-sm">
-            <h3 className="font-bold text-xs text-white">Using a featured template</h3>
-            <p className="text-[11px] text-[#7D8F72] leading-relaxed">
+          <div className="bg-surface border border-line rounded-2xl p-4 space-y-3 mt-4">
+            <h3 className="font-bold text-xs text-fg">Using a featured template</h3>
+            <p className="text-2xs text-sage-dim leading-relaxed">
               When you use the default allocation, a featured template will be applied to allocate the selected account&apos;s funds across different categories.
             </p>
             <button
               onClick={() => setShowTemplateModal(true)}
-              className="w-full py-2.5 rounded-[10px] bg-[#F2811D] hover:bg-[#FF8E2E] active:scale-[0.99] text-[#11130E] font-bold text-xs shadow-sm transition-all cursor-pointer text-center mt-1"
+              className="btn btn-primary w-full mt-1"
             >
               View more templates
             </button>
@@ -1531,15 +1550,15 @@ export function AccountCategoriesScreen({
       {activeTab === 'currencies' && (
         <div className="space-y-4 animate-fade-in">
           {/* Currency Sub-Tabs: All | Fiat | Crypto */}
-          <div className="bg-[#182114] p-1 rounded-[12px] border border-[#27351F] flex items-center gap-1">
+          <div className="bg-surface p-1 rounded-lg border border-line flex items-center gap-1">
             {(['all', 'fiat', 'crypto'] as const).map(tab => (
               <button
                 key={tab}
                 onClick={() => setCurrencyFilter(tab)}
-                className={`flex-1 py-1.5 px-3 rounded-[8px] text-xs font-semibold capitalize transition-all cursor-pointer text-center ${
+                className={`flex-1 py-1.5 px-3 rounded-md text-xs font-semibold capitalize transition-all cursor-pointer text-center ${
                   currencyFilter === tab
-                    ? 'bg-[#4A622F] text-white shadow-xs'
-                    : 'text-[#829577] hover:text-white'
+                    ? 'bg-primary text-ink shadow-xs'
+                    : 'text-sage hover:text-fg'
                 }`}
               >
                 {tab}
@@ -1549,26 +1568,26 @@ export function AccountCategoriesScreen({
 
           {/* Default Currency Section */}
           <div className="space-y-2">
-            <span className="text-xs text-[#7D8F72] font-semibold">Default currency</span>
-            <div className="bg-[#1A2214] border border-[#2B3822] rounded-[12px] p-3 flex items-center justify-between">
+            <span className="text-xs text-sage-dim font-semibold">Default currency</span>
+            <div className="bg-surface border border-line rounded-lg p-3 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-4 h-4 rounded-full border-2 border-[#8EBA55] flex items-center justify-center shrink-0">
-                  <div className="w-2 h-2 rounded-full bg-[#8EBA55]" />
+                <div className="w-4 h-4 rounded-full border-2 border-primary flex items-center justify-center shrink-0">
+                  <div className="w-2 h-2 rounded-full bg-primary" />
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-white">Indian Rupee</p>
-                  <p className="text-[10px] text-[#7D8F72]">INR</p>
+                  <p className="text-xs font-bold text-fg">Indian Rupee</p>
+                  <p className="text-2xs text-sage-dim">INR</p>
                 </div>
               </div>
-              <span className="text-xs font-bold text-white num-display">₹1.00</span>
+              <span className="text-xs font-bold text-fg num-display">₹1.00</span>
             </div>
           </div>
 
           {/* Fiat Currencies */}
           {(currencyFilter === 'all' || currencyFilter === 'fiat') && (
             <div className="space-y-2">
-              <span className="text-xs text-[#7D8F72] font-semibold">Fiat currencies</span>
-              <div className="bg-[#1A2214] border border-[#2B3822] rounded-[12px] divide-y divide-[#27351F] overflow-hidden">
+              <span className="text-xs text-sage-dim font-semibold">Fiat currencies</span>
+              <div className="bg-surface border border-line rounded-lg divide-y divide-line overflow-hidden">
                 {[
                   { id: 'USD', name: 'US Dollar', code: 'USD', rate: '₹83.24', sub: '1 USD = ₹83.24' },
                   { id: 'EUR', name: 'Euro', code: 'EUR', rate: '₹91.37', sub: '1 EUR = ₹91.37' },
@@ -1583,22 +1602,22 @@ export function AccountCategoriesScreen({
                           prev.includes(curr.id) ? prev.filter(c => c !== curr.id) : [...prev, curr.id]
                         );
                       }}
-                      className="p-3 flex items-center justify-between cursor-pointer hover:bg-white/[0.03] transition-colors"
+                      className="p-3 flex items-center justify-between cursor-pointer hover:bg-fg/[0.03] transition-colors"
                     >
                       <div className="flex items-center gap-3">
                         <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                          isChecked ? 'border-[#8EBA55]' : 'border-[#444]'
+                          isChecked ? 'border-primary' : 'border-line-strong'
                         }`}>
-                          {isChecked && <div className="w-2 h-2 rounded-full bg-[#8EBA55]" />}
+                          {isChecked && <div className="w-2 h-2 rounded-full bg-primary" />}
                         </div>
                         <div>
-                          <p className="text-xs font-bold text-white">{curr.name}</p>
-                          <p className="text-[10px] text-[#7D8F72]">{curr.code}</p>
+                          <p className="text-xs font-bold text-fg">{curr.name}</p>
+                          <p className="text-2xs text-sage-dim">{curr.code}</p>
                         </div>
                       </div>
                       <div className="text-right">
-                        <p className="text-xs font-bold text-white num-display">{curr.rate}</p>
-                        <p className="text-[9px] text-[#7D8F72]">{curr.sub}</p>
+                        <p className="text-xs font-bold text-fg num-display">{curr.rate}</p>
+                        <p className="text-2xs text-sage-dim">{curr.sub}</p>
                       </div>
                     </div>
                   );
@@ -1610,8 +1629,8 @@ export function AccountCategoriesScreen({
           {/* Crypto Currencies */}
           {(currencyFilter === 'all' || currencyFilter === 'crypto') && (
             <div className="space-y-2">
-              <span className="text-xs text-[#7D8F72] font-semibold">Crypto currencies</span>
-              <div className="bg-[#1A2214] border border-[#2B3822] rounded-[12px] divide-y divide-[#27351F] overflow-hidden">
+              <span className="text-xs text-sage-dim font-semibold">Crypto currencies</span>
+              <div className="bg-surface border border-line rounded-lg divide-y divide-line overflow-hidden">
                 {[
                   { id: 'BTC', name: 'Bitcoin', code: 'BTC', rate: '₹6,842,311.20', sub: '1 BTC = ₹6.84M' },
                   { id: 'ETH', name: 'Ethereum', code: 'ETH', rate: '₹281,543.12', sub: '1 ETH = ₹281.5K' },
@@ -1625,22 +1644,22 @@ export function AccountCategoriesScreen({
                           prev.includes(curr.id) ? prev.filter(c => c !== curr.id) : [...prev, curr.id]
                         );
                       }}
-                      className="p-3 flex items-center justify-between cursor-pointer hover:bg-white/[0.03] transition-colors"
+                      className="p-3 flex items-center justify-between cursor-pointer hover:bg-fg/[0.03] transition-colors"
                     >
                       <div className="flex items-center gap-3">
                         <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                          isChecked ? 'border-[#8EBA55]' : 'border-[#444]'
+                          isChecked ? 'border-primary' : 'border-line-strong'
                         }`}>
-                          {isChecked && <div className="w-2 h-2 rounded-full bg-[#8EBA55]" />}
+                          {isChecked && <div className="w-2 h-2 rounded-full bg-primary" />}
                         </div>
                         <div>
-                          <p className="text-xs font-bold text-white">{curr.name}</p>
-                          <p className="text-[10px] text-[#7D8F72]">{curr.code}</p>
+                          <p className="text-xs font-bold text-fg">{curr.name}</p>
+                          <p className="text-2xs text-sage-dim">{curr.code}</p>
                         </div>
                       </div>
                       <div className="text-right">
-                        <p className="text-xs font-bold text-white num-display">{curr.rate}</p>
-                        <p className="text-[9px] text-[#7D8F72]">{curr.sub}</p>
+                        <p className="text-xs font-bold text-fg num-display">{curr.rate}</p>
+                        <p className="text-2xs text-sage-dim">{curr.sub}</p>
                       </div>
                     </div>
                   );
@@ -1651,7 +1670,7 @@ export function AccountCategoriesScreen({
 
           <button
             onClick={() => showToast('Currency settings updated!')}
-            className="w-full py-3.5 rounded-[12px] bg-[#F2811D] hover:bg-[#FF8E2E] active:scale-[0.99] text-[#11130E] font-bold text-xs sm:text-sm shadow-md transition-all cursor-pointer text-center mt-2"
+            className="btn btn-primary w-full mt-2"
           >
             Save Change
           </button>
@@ -1672,69 +1691,69 @@ export function AccountCategoriesScreen({
           }}
         >
           <div
-            className="relative w-full max-w-md bg-[#161D12] border border-[#2B3822] rounded-[20px] p-4 sm:p-5 shadow-2xl space-y-4 max-h-[90vh] flex flex-col"
+            className="relative w-full max-w-md bg-surface border border-line rounded-2xl p-4 sm:p-5 shadow-2xl space-y-4 max-h-[90vh] flex flex-col"
             style={{ touchAction: 'pan-y' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#27351F] pb-3">
+            <div className="flex items-center justify-between border-b border-line pb-3">
               <div>
-                <h3 className="font-bold text-base text-white">Templates store</h3>
-                <p className="text-[11px] text-[#7D8F72]">Speed up setting your categories with tested templates</p>
+                <h3 className="font-bold text-base text-fg">Templates store</h3>
+                <p className="text-2xs text-sage-dim">Speed up setting your categories with tested templates</p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowTemplateModal(false)}
-                className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.1] flex items-center justify-center text-[#8E8A82] hover:text-white transition-colors cursor-pointer"
+                className="w-8 h-8 rounded-full bg-fg/[0.06] hover:bg-fg/[0.1] flex items-center justify-center text-sage hover:text-fg transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Template Search Bar */}
-            <div className="bg-[#10160D] border border-[#27351F] rounded-[10px] px-3 py-2 flex items-center gap-2">
-              <svg className="w-4 h-4 text-[#7D8F72]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <div className="bg-canvas border border-line rounded-lg px-3 py-2 flex items-center gap-2">
+              <svg className="w-4 h-4 text-sage-dim" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <circle cx="11" cy="11" r="8" />
                 <line x1="21" y1="21" x2="16.65" y2="16.65" />
               </svg>
               <input
                 type="text"
                 placeholder="Search templates"
-                className="bg-transparent text-xs text-white placeholder-[#687C5E] outline-none w-full font-medium"
+                className="bg-transparent text-xs text-fg placeholder-sage-dim outline-none w-full font-medium"
               />
             </div>
 
             <div className="space-y-4 overflow-y-auto pr-1 flex-1">
               {/* Featured Templates */}
               <div className="space-y-2">
-                <span className="text-[11px] font-bold text-[#A8E063] uppercase tracking-wider">
+                <span className="text-2xs font-bold text-brand uppercase tracking-wider">
                   Featured Templates
                 </span>
-                <div className="bg-[#1A2214] border border-[#3B4D2F] rounded-xl p-3.5 space-y-2.5 shadow-sm">
+                <div className="bg-surface border border-line-strong rounded-xl p-3.5 space-y-2.5 shadow-sm">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <h4 className="font-bold text-sm text-white">50/30/20 Budget</h4>
-                      <p className="text-[11px] text-[#A2BA92] mt-0.5">By Richingness · ★ 4.8 | 12.4K uses</p>
+                      <h4 className="font-bold text-sm text-fg">50/30/20 Budget</h4>
+                      <p className="text-2xs text-sage mt-0.5">By Richingness · ★ 4.8 | 12.4K uses</p>
                     </div>
                     <button
                       type="button"
                       onClick={() => handleApplyTemplate(FEATURED_TEMPLATES[0])}
-                      className="px-3.5 py-1.5 rounded-[8px] bg-[#F2811D] hover:bg-[#FF8E2E] active:scale-95 text-[#11130E] font-bold text-xs shadow-sm transition-all cursor-pointer"
+                      className="px-3.5 py-1.5 rounded-md bg-accent hover:bg-accent active:scale-95 text-ink font-bold text-xs shadow-sm transition-all cursor-pointer"
                     >
                       Use
                     </button>
                   </div>
-                  <p className="text-[11px] text-[#7D8F72] leading-relaxed">
+                  <p className="text-2xs text-sage-dim leading-relaxed">
                     Standard balanced formula: 50% Needs, 30% Wants, 20% Savings.
                   </p>
                   <div className="flex flex-wrap gap-1.5 pt-0.5">
-                    <span className="text-[10px] bg-black/40 px-2 py-0.5 rounded text-white/90">
-                      Needs: <span className="font-bold text-[#8EBA55]">50%</span>
+                    <span className="text-2xs bg-black/40 px-2 py-0.5 rounded text-fg/90">
+                      Needs: <span className="font-bold text-brand">50%</span>
                     </span>
-                    <span className="text-[10px] bg-black/40 px-2 py-0.5 rounded text-white/90">
-                      Wants: <span className="font-bold text-[#8EBA55]">30%</span>
+                    <span className="text-2xs bg-black/40 px-2 py-0.5 rounded text-fg/90">
+                      Wants: <span className="font-bold text-brand">30%</span>
                     </span>
-                    <span className="text-[10px] bg-black/40 px-2 py-0.5 rounded text-white/90">
-                      Savings: <span className="font-bold text-[#8EBA55]">20%</span>
+                    <span className="text-2xs bg-black/40 px-2 py-0.5 rounded text-fg/90">
+                      Savings: <span className="font-bold text-brand">20%</span>
                     </span>
                   </div>
                 </div>
@@ -1742,33 +1761,33 @@ export function AccountCategoriesScreen({
 
               {/* Popular Templates */}
               <div className="space-y-2">
-                <span className="text-[11px] font-bold text-[#8EA083] uppercase tracking-wider">
+                <span className="text-2xs font-bold text-sage uppercase tracking-wider">
                   Popular Templates
                 </span>
                 <div className="space-y-2">
                   {FEATURED_TEMPLATES.slice(1).map(tmpl => (
                     <div
                       key={tmpl.id}
-                      className="bg-[#171F13] border border-[#27351F] hover:border-[#3D522F] rounded-xl p-3 space-y-2 transition-all"
+                      className="bg-surface border border-line hover:border-primary/30 rounded-xl p-3 space-y-2 transition-all"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div>
-                          <h4 className="font-bold text-xs text-white">{tmpl.title}</h4>
-                          <p className="text-[10px] text-[#788C6C]">By Richingness · ★ 4.7 | 8.2K uses</p>
+                          <h4 className="font-bold text-xs text-fg">{tmpl.title}</h4>
+                          <p className="text-2xs text-sage-dim">By Richingness · ★ 4.7 | 8.2K uses</p>
                         </div>
                         <button
                           type="button"
                           onClick={() => handleApplyTemplate(tmpl)}
-                          className="px-3 py-1 rounded-[8px] bg-[#F2811D] hover:bg-[#FF8E2E] active:scale-95 text-[#11130E] font-bold text-xs shadow-sm transition-all cursor-pointer"
+                          className="px-3 py-1 rounded-md bg-accent hover:bg-accent active:scale-95 text-ink font-bold text-xs shadow-sm transition-all cursor-pointer"
                         >
                           Use
                         </button>
                       </div>
-                      <p className="text-[11px] text-[#7D8F72] leading-relaxed">{tmpl.description}</p>
+                      <p className="text-2xs text-sage-dim leading-relaxed">{tmpl.description}</p>
                       <div className="flex flex-wrap gap-1 pt-0.5">
                         {tmpl.categories.map(c => (
-                          <span key={c.name} className="text-[10px] bg-black/40 px-2 py-0.5 rounded text-white/90">
-                            {c.name}: <span className="font-bold text-[#8EBA55]">{c.percentage}%</span>
+                          <span key={c.name} className="text-2xs bg-black/40 px-2 py-0.5 rounded text-fg/90">
+                            {c.name}: <span className="font-bold text-brand">{c.percentage}%</span>
                           </span>
                         ))}
                       </div>
@@ -1795,17 +1814,17 @@ export function AccountCategoriesScreen({
           }}
         >
           <div
-            className="relative w-full max-w-sm bg-[#161D12] border border-[#2B3822] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[82dvh] my-auto"
+            className="relative w-full max-w-sm bg-surface border border-line rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[82dvh] my-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="p-5 space-y-4 overflow-y-auto modal-scrollable flex-1">
-              <div className="flex items-center justify-between border-b border-[#27351F] pb-3">
+              <div className="flex items-center justify-between border-b border-line pb-3">
                 <div className="flex items-center gap-2">
-                  <h3 className="font-bold text-sm text-white">
+                  <h3 className="font-bold text-sm text-fg">
                     {parentNode ? `Add Subcategory inside ${parentNode.name}` : 'Add Category Rule'}
                   </h3>
                   {typeof document !== 'undefined' && document.body.hasAttribute('data-guide-step') && (
-                    <span className="text-[10px] font-bold text-[#A8E063] bg-[#23301B] px-2 py-0.5 rounded-full border border-[#3A4E2A]">
+                    <span className="text-2xs font-bold text-brand bg-primary/15 px-2 py-0.5 rounded-full border border-line-strong">
                       Step 2 of 4
                     </span>
                   )}
@@ -1820,14 +1839,14 @@ export function AccountCategoriesScreen({
                         setShowAddCategoryModal(false);
                       }
                     }}
-                    className="w-7 h-7 rounded-lg text-[#888] hover:text-white hover:bg-white/10 flex items-center justify-center transition-colors cursor-pointer"
+                    className="w-7 h-7 rounded-lg text-sage hover:text-fg hover:bg-fg/10 flex items-center justify-center transition-colors cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 )}
               </div>
               <div className="space-y-2">
-                <label className="text-xs text-[#7D8F72] font-semibold">
+                <label className="text-xs text-sage-dim font-semibold">
                   {parentNode ? 'Subcategory Name' : 'Category Name'}
                 </label>
                 <input
@@ -1835,7 +1854,7 @@ export function AccountCategoriesScreen({
                   placeholder={parentNode ? "e.g. Groceries, Car Loan, Streaming" : "e.g. Needs, Wants, Savings"}
                   value={newCategoryName}
                   onChange={(e) => setNewCategoryName(e.target.value)}
-                  className="w-full bg-[#1A2214] border border-[#2B3822] focus:border-[#4A622F] rounded-xl px-3.5 py-3 text-xs text-white outline-none"
+                  className="field"
                   autoFocus
                   onKeyDown={(e) => e.key === 'Enter' && handleAddCategoryAtCurrentLevel()}
                 />
@@ -1843,7 +1862,7 @@ export function AccountCategoriesScreen({
             </div>
 
             {/* Sticky bottom button buffer */}
-            <div className="flex gap-2 p-4 bg-[#141A10] border-t border-[#232F1B] shrink-0">
+            <div className="flex gap-2 p-4 bg-surface border-t border-line shrink-0">
               {!(typeof document !== 'undefined' && document.body.hasAttribute('data-guide-step')) && (
                 <button
                   type="button"
@@ -1854,7 +1873,7 @@ export function AccountCategoriesScreen({
                       setShowAddCategoryModal(false);
                     }
                   }}
-                  className="flex-1 py-2.5 rounded-xl bg-[#20271A] hover:bg-[#283221] text-xs font-semibold text-[#888] hover:text-white cursor-pointer transition-colors"
+                  className="btn btn-outline flex-1"
                 >
                   Cancel
                 </button>
@@ -1863,7 +1882,7 @@ export function AccountCategoriesScreen({
                 type="button"
                 onClick={handleAddCategoryAtCurrentLevel}
                 disabled={!newCategoryName.trim()}
-                className={`${(typeof document !== 'undefined' && document.body.hasAttribute('data-guide-step')) ? 'w-full' : 'flex-1'} py-2.5 rounded-xl bg-[#4A622F] hover:bg-[#587538] disabled:opacity-50 text-xs font-bold text-white cursor-pointer transition-all active:scale-98 shadow-sm`}
+                className={`${(typeof document !== 'undefined' && document.body.hasAttribute('data-guide-step')) ? 'w-full' : 'flex-1'} py-2.5 rounded-lg bg-primary hover:bg-primary-hover disabled:opacity-50 text-xs font-bold text-ink cursor-pointer transition-all active:scale-98 shadow-sm`}
               >
                 Add Category
               </button>
@@ -1882,12 +1901,12 @@ export function AccountCategoriesScreen({
           }}
         >
           <div
-            className="relative w-full max-w-sm bg-[#161D12] border border-[#2B3822] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[82dvh] my-auto"
+            className="relative w-full max-w-sm bg-surface border border-line rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[82dvh] my-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="p-5 space-y-4 overflow-y-auto modal-scrollable flex-1">
-              <div className="flex items-center justify-between border-b border-[#27351F] pb-3">
-                <h3 className="font-bold text-sm text-white">Add New Account</h3>
+              <div className="flex items-center justify-between border-b border-line pb-3">
+                <h3 className="font-bold text-sm text-fg">Add New Account</h3>
                 <button
                   type="button"
                   disabled={typeof document !== 'undefined' && document.body.hasAttribute('data-guide-step')}
@@ -1898,8 +1917,8 @@ export function AccountCategoriesScreen({
                   }}
                   className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors modal-header-close-btn ${
                     typeof document !== 'undefined' && document.body.hasAttribute('data-guide-step')
-                      ? 'opacity-20 cursor-not-allowed pointer-events-none text-[#555]'
-                      : 'text-[#888] hover:text-white hover:bg-white/10 cursor-pointer'
+                      ? 'opacity-20 cursor-not-allowed pointer-events-none text-sage-dim'
+                      : 'text-sage hover:text-fg hover:bg-fg/10 cursor-pointer'
                   }`}
                 >
                   <X className="w-4 h-4" />
@@ -1907,13 +1926,13 @@ export function AccountCategoriesScreen({
               </div>
               <div className="space-y-3">
                 <div>
-                  <label className="text-xs text-[#7D8F72] font-semibold">Account Name</label>
+                  <label className="text-xs text-sage-dim font-semibold">Account Name</label>
                   <input
                     type="text"
                     placeholder="e.g. ICICI Bank, SBI Savings"
                     value={newAccountName}
                     onChange={(e) => setNewAccountName(e.target.value)}
-                    className="w-full bg-[#1A2214] border border-[#2B3822] focus:border-[#4A622F] rounded-xl px-3.5 py-3 text-xs text-white outline-none mt-1"
+                    className="field mt-1"
                     autoFocus
                   />
                 </div>
@@ -1921,7 +1940,7 @@ export function AccountCategoriesScreen({
             </div>
 
             {/* Sticky button buffer */}
-            <div className="flex gap-2 p-4 bg-[#141A10] border-t border-[#232F1B] shrink-0">
+            <div className="flex gap-2 p-4 bg-surface border-t border-line shrink-0">
               <button
                 type="button"
                 disabled={typeof document !== 'undefined' && document.body.hasAttribute('data-guide-step')}
@@ -1929,10 +1948,10 @@ export function AccountCategoriesScreen({
                   if (typeof document !== 'undefined' && document.body.hasAttribute('data-guide-step')) return;
                   setShowAddAccountModal(false);
                 }}
-                className={`flex-1 py-2.5 rounded-xl border text-xs font-semibold transition-colors ${
+                className={`flex-1 py-2.5 rounded-lg border text-xs font-semibold transition-colors ${
                   typeof document !== 'undefined' && document.body.hasAttribute('data-guide-step')
-                    ? 'bg-[#181E13] border-[#222A1B] text-[#555] cursor-not-allowed pointer-events-none'
-                    : 'bg-[#20271A] hover:bg-[#283221] border-transparent text-[#888] hover:text-white cursor-pointer'
+                    ? 'bg-surface border-line text-sage-dim cursor-not-allowed pointer-events-none'
+                    : 'bg-surface-raised hover:bg-line border-transparent text-sage hover:text-fg cursor-pointer'
                 }`}
               >
                 Cancel
@@ -1948,7 +1967,7 @@ export function AccountCategoriesScreen({
                   }
                 }}
                 disabled={!newAccountName.trim()}
-                className="flex-1 py-2.5 rounded-xl bg-[#4A622F] hover:bg-[#587538] disabled:opacity-50 text-xs font-bold text-white cursor-pointer transition-all active:scale-98 shadow-sm"
+                className="btn btn-primary flex-1"
               >
                 Create Account
               </button>
@@ -1967,17 +1986,17 @@ export function AccountCategoriesScreen({
           }}
         >
           <div
-            className="relative w-full max-w-sm bg-[#181F13] border border-[#2D3B23] rounded-2xl p-5 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto overscroll-contain"
+            className="relative w-full max-w-sm bg-surface border border-line rounded-2xl p-5 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto overscroll-contain"
             style={{ touchAction: 'pan-y' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-xl bg-[#F2811D]/15 text-[#F2811D] flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-accent/15 text-alert flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-5 h-5" />
               </div>
               <div className="space-y-1">
-                <h3 className="font-bold text-sm text-white">Discard Unsaved Changes?</h3>
-                <p className="text-xs text-[#9DAE93] leading-relaxed">
+                <h3 className="font-bold text-sm text-fg">Discard Unsaved Changes?</h3>
+                <p className="text-xs text-sage leading-relaxed">
                   You have made changes to the category allocations that have not been saved yet. Leaving now will discard these changes.
                 </p>
               </div>
@@ -1987,7 +2006,7 @@ export function AccountCategoriesScreen({
               <button
                 type="button"
                 onClick={() => setShowDiscardExitConfirm(false)}
-                className="flex-1 py-2.5 rounded-xl bg-[#232C1B] hover:bg-[#2C3822] text-xs font-semibold text-white cursor-pointer"
+                className="btn btn-outline flex-1"
               >
                 Keep Editing
               </button>
@@ -1999,7 +2018,7 @@ export function AccountCategoriesScreen({
                   const targetSegment = activeTab === 'per-account' ? 'my-account' : 'all-categories';
                   onBack?.(targetSegment);
                 }}
-                className="flex-1 py-2.5 rounded-xl bg-[#F2811D] hover:bg-[#FF8E2E] text-xs font-bold text-black shadow-md transition-all cursor-pointer"
+                className="btn btn-primary flex-1"
               >
                 Discard Changes
               </button>

@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Shield, Sparkles, Zap, Mail, ArrowLeft, Loader2 } from 'lucide-react';
 import { authService } from '../app/store';
+import { BrandLogo } from './BrandLogo';
 
 type AuthMode = 'signin' | 'signup' | 'forgot_password' | 'check_email';
 
@@ -50,42 +51,35 @@ export function AuthScreen() {
     }
   };
 
-  const inputCls = "w-full bg-surfaceRaised border border-border focus:border-primary rounded-xl px-4 py-3 text-textPrimary placeholder-textMuted outline-none transition-all duration-150 text-sm focus-ring";
+  const inputCls = "w-full bg-surface-raised border border-line focus:border-primary rounded-xl px-4 py-3 text-fg placeholder-sage-dim outline-none transition-all duration-150 text-sm focus-ring";
 
   return (
     <div className="min-h-screen bg-mesh flex items-center justify-center p-4 relative overflow-hidden">
       {/* Background orbs */}
       <div className="absolute top-1/4 left-1/3 w-96 h-96 rounded-full bg-primary/8 blur-3xl pointer-events-none" />
-      <div className="absolute bottom-1/4 right-1/3 w-64 h-64 rounded-full bg-success/6 blur-3xl pointer-events-none" />
+      <div className="absolute bottom-1/4 right-1/3 w-64 h-64 rounded-full bg-primary/6 blur-3xl pointer-events-none" />
 
       <div className="relative w-full max-w-sm animate-fade-up">
         {/* Logo */}
         <div className="flex flex-col items-center mb-10">
-          <div className="relative mb-4">
-            <div className="w-14 h-14 rounded-2xl bg-primary flex items-center justify-center shadow-glow-lg animate-glow-pulse">
-              <span className="font-display font-black text-2xl text-white">R</span>
-            </div>
-            <div className="absolute -inset-1.5 rounded-2xl border border-primary/30 animate-pulse-ring pointer-events-none" />
-          </div>
-          <h1 className="font-display font-black text-3xl text-gradient-primary tracking-tight">Richingness</h1>
-          <p className="text-textSecondary text-sm mt-1.5">Financial Operating System</p>
+          <h1 className="m-0"><BrandLogo size={34} slogan /></h1>
         </div>
 
         {/* Card */}
-        <div className="glass-heavy rounded-2xl border border-border shadow-2xl p-8">
+        <div className="glass-heavy rounded-2xl border border-line shadow-2xl p-8">
           
           {mode === 'check_email' ? (
             <div className="text-center space-y-4">
-              <div className="w-12 h-12 bg-primary/10 text-primary rounded-full flex items-center justify-center mx-auto mb-4">
+              <div className="w-12 h-12 bg-primary/10 text-brand rounded-full flex items-center justify-center mx-auto mb-4">
                 <Mail className="w-6 h-6" />
               </div>
-              <h2 className="font-display font-bold text-xl text-textPrimary">Check your email</h2>
-              <p className="text-textSecondary text-sm">
+              <h2 className="font-display font-bold text-xl text-fg">Check your email</h2>
+              <p className="text-sage text-sm">
                 We've sent a link to {email}. Please check your inbox and spam folder.
               </p>
               <button
                 onClick={() => setMode('signin')}
-                className="text-primary text-sm hover:underline mt-4 inline-block"
+                className="text-brand text-sm hover:underline mt-4 inline-block"
               >
                 Back to Sign In
               </button>
@@ -94,16 +88,16 @@ export function AuthScreen() {
             <>
               <div className="mb-6 flex items-center gap-2">
                 {mode !== 'signin' && (
-                  <button onClick={() => setMode('signin')} className="text-textMuted hover:text-textPrimary transition-colors p-1">
+                  <button onClick={() => setMode('signin')} className="text-sage-dim hover:text-fg transition-colors p-1">
                     <ArrowLeft className="w-4 h-4" />
                   </button>
                 )}
-                <h2 className="font-display font-bold text-xl text-textPrimary">
+                <h2 className="font-display font-bold text-xl text-fg">
                   {mode === 'signin' ? 'Welcome back' : mode === 'signup' ? 'Create Account' : 'Reset Password'}
                 </h2>
               </div>
               
-              <p className="text-textSecondary text-sm mb-6">
+              <p className="text-sage text-sm mb-6">
                 {mode === 'signin' ? 'Sign in to your workspace' : mode === 'signup' ? 'Join Richingness today' : 'Enter your email to receive a reset link'}
               </p>
 
@@ -116,7 +110,7 @@ export function AuthScreen() {
               <form onSubmit={handleEmailAuth} className="space-y-4">
                 {mode === 'signup' && (
                   <div className="space-y-1.5">
-                    <label className="block text-2xs font-semibold text-textSecondary uppercase tracking-widest">Display Name</label>
+                    <label className="field-label mb-1.5">Display Name</label>
                     <input
                       type="text" value={name}
                       onChange={(e) => setName(e.target.value)}
@@ -127,7 +121,7 @@ export function AuthScreen() {
                 )}
 
                 <div className="space-y-1.5">
-                  <label className="block text-2xs font-semibold text-textSecondary uppercase tracking-widest">Email Address</label>
+                  <label className="field-label mb-1.5">Email Address</label>
                   <input
                     type="email" required value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -139,9 +133,9 @@ export function AuthScreen() {
                 {mode !== 'forgot_password' && (
                   <div className="space-y-1.5">
                     <div className="flex justify-between items-center">
-                      <label className="block text-2xs font-semibold text-textSecondary uppercase tracking-widest">Password</label>
+                      <label className="field-label mb-1.5">Password</label>
                       {mode === 'signin' && (
-                        <button type="button" onClick={() => setMode('forgot_password')} className="text-2xs text-primary hover:underline">
+                        <button type="button" onClick={() => setMode('forgot_password')} className="text-2xs text-brand hover:underline">
                           Forgot?
                         </button>
                       )}
@@ -159,7 +153,7 @@ export function AuthScreen() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full bg-primary hover:bg-primaryLight text-white font-semibold py-3 rounded-xl transition-all shadow-glow hover:shadow-glow-lg text-sm mt-2 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="btn btn-primary w-full mt-2"
                 >
                   {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : mode === 'forgot_password' ? <Mail className="w-4 h-4" /> : <Zap className="w-4 h-4" />}
                   {mode === 'signin' ? 'Sign In' : mode === 'signup' ? 'Sign Up' : 'Send Reset Link'}
@@ -170,17 +164,17 @@ export function AuthScreen() {
                 <>
                   <div className="relative my-6">
                     <div className="absolute inset-0 flex items-center">
-                      <div className="w-full border-t border-border"></div>
+                      <div className="w-full border-t border-line"></div>
                     </div>
                     <div className="relative flex justify-center text-xs">
-                      <span className="bg-surface px-2 text-textMuted">Or continue with</span>
+                      <span className="bg-surface px-2 text-sage-dim">Or continue with</span>
                     </div>
                   </div>
 
                   <button
                     onClick={handleGoogleSignIn}
                     disabled={loading}
-                    className="w-full bg-surfaceRaised hover:bg-surfaceHover border border-border text-textPrimary font-semibold py-3 rounded-xl transition-all text-sm flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="btn btn-outline w-full"
                   >
                     <svg className="w-4 h-4" viewBox="0 0 24 24">
                       <path
@@ -207,17 +201,17 @@ export function AuthScreen() {
               )}
 
               {mode === 'signin' && (
-                <div className="mt-6 text-center text-sm text-textSecondary">
+                <div className="mt-6 text-center text-sm text-sage">
                   Don't have an account?{' '}
-                  <button onClick={() => setMode('signup')} className="text-primary hover:underline font-medium">
+                  <button onClick={() => setMode('signup')} className="text-brand hover:underline font-medium">
                     Sign up
                   </button>
                 </div>
               )}
               {mode === 'signup' && (
-                <div className="mt-6 text-center text-sm text-textSecondary">
+                <div className="mt-6 text-center text-sm text-sage">
                   Already have an account?{' '}
-                  <button onClick={() => setMode('signin')} className="text-primary hover:underline font-medium">
+                  <button onClick={() => setMode('signin')} className="text-brand hover:underline font-medium">
                     Sign in
                   </button>
                 </div>
@@ -226,12 +220,12 @@ export function AuthScreen() {
           )}
 
           {/* Trust signals */}
-          <div className="flex items-center gap-4 mt-6 pt-5 border-t border-border/50">
+          <div className="flex items-center gap-4 mt-6 pt-5 border-t border-line/50">
             {[
               { icon: Shield, label: 'End-to-end encrypted' },
               { icon: Sparkles, label: 'Offline-first' },
             ].map(({ icon: Icon, label }) => (
-              <div key={label} className="flex items-center gap-1.5 text-2xs text-textMuted">
+              <div key={label} className="flex items-center gap-1.5 text-2xs text-sage-dim">
                 <Icon className="w-3 h-3" />
                 <span>{label}</span>
               </div>
@@ -239,7 +233,7 @@ export function AuthScreen() {
           </div>
         </div>
 
-        <p className="text-center text-2xs text-textMuted mt-6">
+        <p className="text-center text-2xs text-sage-dim mt-6">
           Richingness Platform · v2.0 · Phase 2.5
         </p>
       </div>

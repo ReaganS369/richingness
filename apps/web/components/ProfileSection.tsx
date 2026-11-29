@@ -32,6 +32,8 @@ import {
 import { useAppStore, authService, IncomeSource, ScheduledSpend } from '../app/store';
 import { formatRupeesToPaise } from '@repo/shared';
 import { AccountCategoriesScreen, CategoryNodeAllocation } from './AccountCategoriesScreen';
+import { CurrencySelect } from './CurrencySelect';
+import { HowItWorks } from './HowItWorks';
 import { getStorageInfo, requestStoragePersistence, StorageInfo } from '../app/storageService';
 
 // ── Types ───────────────────────────────────────────────────────────────────
@@ -76,7 +78,7 @@ const DEFAULT_PROFILES: UserProfileItem[] = [
     type: 'Guest',
     tag: 'Primary Budget',
     currency: 'INR (₹)',
-    color: '#485F2C',
+    color: '#8FAF4C',
     avatarInitials: 'PB',
     balanceNote: 'Active'
   }
@@ -140,17 +142,10 @@ export const POPULAR_INCOME_PILLS = [
 export const POPULAR_CURRENCIES = [
   { code: 'INR', symbol: '₹', label: 'INR (₹)' },
   { code: 'USD', symbol: '$', label: 'USD ($)' },
-  { code: 'EUR', symbol: '€', label: 'EUR (€)' },
-  { code: 'GBP', symbol: '£', label: 'GBP (£)' },
+  { code: 'BTC', symbol: '₿', label: 'BTC (₿)' },
 ];
 
-export const MORE_CURRENCIES = [
-  { code: 'AED', symbol: 'د.إ', label: 'AED (د.إ)' },
-  { code: 'CAD', symbol: '$', label: 'CAD ($)' },
-  { code: 'AUD', symbol: '$', label: 'AUD ($)' },
-  { code: 'SGD', symbol: '$', label: 'SGD ($)' },
-  { code: 'JPY', symbol: '¥', label: 'JPY (¥)' },
-];
+export const MORE_CURRENCIES: { code: string; symbol: string; label: string }[] = [];
 
 // ── SVG Radial Progress Gauge ───────────────────────────────────────────────
 function CircularProgress({
@@ -193,7 +188,7 @@ function CircularProgress({
           />
         )}
       </svg>
-      <span className="absolute text-[11px] font-bold text-white tabular-nums">
+      <span className="absolute text-2xs font-bold text-fg tabular-nums">
         {percentage}%
       </span>
     </div>
@@ -280,7 +275,8 @@ function Modal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[10010] flex items-center justify-center p-3 sm:p-4 bg-black/90 backdrop-blur-md animate-fade-in overflow-y-auto overscroll-contain select-none"
+      // Phones: a bottom sheet (Figma pop-ups). Larger screens: a centred dialog.
+      className="fixed inset-0 z-[10010] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/70 backdrop-blur-sm animate-fade-in overscroll-contain select-none"
       style={{
         height: viewportHeight ? `${viewportHeight}px` : '100dvh',
         maxHeight: viewportHeight ? `${viewportHeight}px` : '100dvh'
@@ -288,31 +284,39 @@ function Modal({
       onClick={isGuideActive ? undefined : () => onCloseRef.current?.()}
     >
       <div
-        className="bg-[#1C1A16] border border-[#2F2C25] rounded-2xl w-full max-w-sm sm:max-w-md text-white shadow-2xl animate-scale-in flex flex-col overflow-hidden my-auto"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="bg-surface border border-line border-b-0 sm:border-b rounded-t-3xl sm:rounded-2xl w-full sm:max-w-md text-fg shadow-2xl animate-slide-up sm:animate-scale-in flex flex-col overflow-hidden"
         style={{
-          maxHeight: viewportHeight ? `${Math.min(viewportHeight - 24, 620)}px` : '82dvh'
+          maxHeight: viewportHeight ? `${Math.min(viewportHeight - 24, 680)}px` : '88dvh'
         }}
         onClick={e => e.stopPropagation()}
       >
+        {/* Grab handle (phones) */}
+        <div aria-hidden="true" className="sm:hidden flex justify-center pt-2.5">
+          <span className="h-1 w-10 rounded-full bg-line-strong" />
+        </div>
         {/* Header */}
-        <div className="flex items-center justify-between px-5 pt-4 pb-3 border-b border-[#282620] shrink-0">
-          <h3 className="font-semibold text-sm sm:text-base text-white tracking-tight">{title}</h3>
+        <div className="flex items-start justify-between gap-3 px-5 pt-3 sm:pt-5 pb-2 shrink-0">
+          <h3 className="font-display font-semibold text-heading text-fg pt-1">{title}</h3>
           <button
             type="button"
+            aria-label="Close"
             disabled={isGuideActive}
             aria-disabled={isGuideActive}
             onClick={isGuideActive ? undefined : () => onCloseRef.current?.()}
-            className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors modal-header-close-btn ${
+            className={`w-10 h-10 -mr-2 shrink-0 rounded-lg flex items-center justify-center transition-colors modal-header-close-btn ${
               isGuideActive
-                ? 'opacity-20 cursor-not-allowed pointer-events-none text-[#555]'
-                : 'text-[#8E8A82] hover:text-white hover:bg-white/10 cursor-pointer'
+                ? 'opacity-20 cursor-not-allowed pointer-events-none text-sage-dim'
+                : 'text-sage hover:bg-surface-raised hover:text-fg cursor-pointer'
             }`}
           >
             <X className="w-4 h-4" />
           </button>
         </div>
         {/* Content body */}
-        <div className="p-4 sm:p-5 overflow-y-auto overscroll-contain modal-scrollable flex-1">
+        <div className="px-5 pt-3 pb-6 overflow-y-auto overscroll-contain modal-scrollable flex-1">
           {children}
         </div>
       </div>
@@ -322,14 +326,14 @@ function Modal({
 }
 
 // ── Main Settings Component ───────────────────────────────────────────────
-export function ProfileSection() {
+export function ProfileSection({ onAddCategory }: { onAddCategory?: () => void } = {}) {
   const session = useAppStore(state => state.session);
   const syncStatus = useAppStore(state => state.syncStatus);
   const triggerSyncPass = useAppStore(state => state.triggerSyncPass);
   const updateProfile = useAppStore(state => state.updateProfile);
-  const resetDatabaseToDefaults = useAppStore(state => state.resetDatabaseToDefaults);
   const logout = useAppStore(state => state.logout);
   const addGoal = useAppStore(state => state.addGoal);
+  const syncCategoryAllocations = useAppStore(state => state.syncCategoryAllocations);
   const exportAllData = useAppStore(state => state.exportAllData);
   const importAllData = useAppStore(state => state.importAllData);
   const accounts = useAppStore(state => state.accounts);
@@ -512,7 +516,17 @@ export function ProfileSection() {
   const [fundsAmount, setFundsAmount] = useState('');
   const [fundsAccountId, setFundsAccountId] = useState(accounts[0]?.id || '');
   const [fundsNote, setFundsNote] = useState('');
-  const [fundsDepositType, setFundsDepositType] = useState<'REGULAR' | 'ONE_TIME'>('REGULAR');
+  // Start the setup tour again from the welcome screen (used by "Restart Onboarding" and "Replay setup tour").
+  const replaySetupTour = () => {
+    if (typeof window === 'undefined') return;
+    localStorage.removeItem('richingness_onboarding_completed');
+    localStorage.removeItem('richingness_live_tour');
+    localStorage.removeItem('richingness_tour_step');
+    setActiveTab('dashboard');
+    window.dispatchEvent(new CustomEvent('richingness:reset-welcome'));
+  };
+
+  const [fundsDepositType, setFundsDepositType] = useState<'REGULAR' | 'ONE_TIME'>('ONE_TIME'); // most people first add money they already have; salary can be set up later
   const [fundsAllocationMode, setFundsAllocationMode] = useState<'SPREAD' | 'DEFAULT'>('SPREAD');
   const [fundsAmountMode, setFundsAmountMode] = useState<'MONTHLY' | 'CTC'>('MONTHLY');
   const [fundsCtcInput, setFundsCtcInput] = useState('');
@@ -573,9 +587,8 @@ export function ProfileSection() {
   // Account Management & Creation Modals
   const [showAddAccountModal, setShowAddAccountModal] = useState(false);
   const [newAccountName, setNewAccountName] = useState('');
-  const [newAccountType, setNewAccountType] = useState<'checking' | 'savings' | 'credit' | 'cash'>('savings');
+  const [newAccountType] = useState<'checking' | 'savings' | 'credit' | 'cash'>('savings');
   const [newAccountCurrency, setNewAccountCurrency] = useState('INR');
-  const [showMoreCurrencies, setShowMoreCurrencies] = useState(false);
   const [showEditAccountModal, setShowEditAccountModal] = useState(false);
   const [editingAccountId, setEditingAccountId] = useState('');
   const [editingAccountName, setEditingAccountName] = useState('');
@@ -628,6 +641,17 @@ export function ProfileSection() {
       }
     };
   }, [isAnyProfileModalOpen]);
+
+  useEffect(() => {
+    const handleCloseGuideModal = () => {
+      setShowAddAccountModal(false);
+      setShowAddFundsModal(false);
+      setShowEditIncomeModal(false);
+      setUnsavedWarning(null);
+    };
+    window.addEventListener('guide:close-modal', handleCloseGuideModal);
+    return () => window.removeEventListener('guide:close-modal', handleCloseGuideModal);
+  }, []);
 
   // Auth Modal State
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
@@ -687,6 +711,15 @@ export function ProfileSection() {
     };
   });
 
+  // The income/scheduled-spend forms must point at a real category (they used to default to a
+  // made-up 'cat-needs' id, so those entries landed in no category).
+  const firstCategoryId = categoriesList[0]?.id ?? 'cat-default-buffer';
+  useEffect(() => {
+    const valid = (id: string) => id === 'cat-default-buffer' || categoriesList.some(c => c.id === id);
+    if (!valid(newIncTargetCategory)) setNewIncTargetCategory(firstCategoryId);
+    if (!valid(newSpendCategory)) setNewSpendCategory(firstCategoryId);
+  }, [firstCategoryId, newIncTargetCategory, newSpendCategory]);
+
   const goalsList: SettingGoalItem[] = goals.map(g => {
     const pct = g.targetAmount > 0n ? Number((g.currentAmount * 100n) / g.targetAmount) : 0;
     const targetRupees = Number(g.targetAmount / 100n);
@@ -739,10 +772,10 @@ export function ProfileSection() {
       .slice(0, 2);
 
     const colors: Record<UserProfileItem['type'], string> = {
-      Personal: '#485F2C',
+      Personal: '#8FAF4C',
       Business: '#243C50',
       Family: '#6E4D26',
-      Guest: '#282622'
+      Guest: '#2A2F25'
     };
 
     const newProfile: UserProfileItem = {
@@ -752,7 +785,7 @@ export function ProfileSection() {
       type: newProfileType,
       tag: `${newProfileType} Wallet`,
       currency: newProfileCurrency,
-      color: colors[newProfileType] || '#485F2C',
+      color: colors[newProfileType] || '#8FAF4C',
       avatarInitials: initials || 'NP',
       balanceNote: '₹0 Active'
     };
@@ -803,13 +836,48 @@ export function ProfileSection() {
     }
   };
 
+  // Transfer between the user's own accounts: step 1 = form, step 2 = summary (Figma "Transfer Summary").
+  const [transferStep, setTransferStep] = useState<'form' | 'summary'>('form');
+  const openTransfer = () => {
+    const from = accountsList[0]?.id || '';
+    setTransferFromId(from);
+    setTransferToId(accountsList.find(a => a.id !== from)?.id || '');
+    setTransferAmount('');
+    setTransferPurpose('');
+    setTransferStep('form');
+    setShowTransferModal(true);
+  };
+  const transferFromAcc = accountsList.find(a => a.id === transferFromId);
+  const transferToAcc = accountsList.find(a => a.id === transferToId);
+  const transferAmt = Number(transferAmount);
+  const transferError =
+    !transferFromAcc || !transferToAcc ? 'Pick both accounts.'
+    : transferFromId === transferToId ? 'Pick two different accounts.'
+    : !(transferAmt > 0) ? null
+    : transferAmt > transferFromAcc.amount ? `${transferFromAcc.name} only has ₹${transferFromAcc.amount.toLocaleString('en-IN')}.`
+    : null;
+
   const handleTransferSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!transferAmount || isNaN(Number(transferAmount))) return;
-    showToast(`₹${Number(transferAmount).toLocaleString('en-IN')} transferred successfully!`);
+    if (transferError || !(transferAmt > 0)) return;
+    if (transferStep === 'form') {
+      setTransferStep('summary');
+      return;
+    }
+    await addTransaction(
+      transferFromId,
+      'TRANSFER_OUT',
+      formatRupeesToPaise(transferAmount),
+      'INR',
+      '',
+      transferPurpose.trim() || 'Transfer',
+      transferToId
+    );
+    showToast(`₹${transferAmt.toLocaleString('en-IN')} moved from ${transferFromAcc?.name} to ${transferToAcc?.name}`);
     setShowTransferModal(false);
     setTransferAmount('');
     setTransferPurpose('');
+    setTransferStep('form');
   };
 
   const handleAddGoalSubmit = async (e: React.FormEvent) => {
@@ -828,9 +896,18 @@ export function ProfileSection() {
     }
   };
 
-  const handleApplyTemplate = (tmpl: typeof BUDGET_TEMPLATES[0]) => {
+  // Apply a template: create/update its categories with the template's shares (e.g. "Needs: 50%").
+  const handleApplyTemplate = async (tmpl: typeof BUDGET_TEMPLATES[0]) => {
+    const allocations = tmpl.allocations
+      .map(line => {
+        const m = line.match(/^(.+?):\s*([\d.]+)%$/);
+        return m ? { name: m[1].trim(), percentage: Number(m[2]) } : null;
+      })
+      .filter((a): a is { name: string; percentage: number } => !!a && a.percentage > 0);
     setShowTemplatesModal(false);
-    showToast(`Applied "${tmpl.title}" template to active budget!`);
+    if (allocations.length === 0) return;
+    await syncCategoryAllocations(allocations);
+    showToast(`"${tmpl.title}" applied — ${allocations.map(a => `${a.name} ${a.percentage}%`).join(', ')}`);
   };
 
   const handleExportBackup = async () => {
@@ -869,10 +946,8 @@ export function ProfileSection() {
     }
   };
 
-  const handleResetDefaults = async () => {
-    if (window.confirm('Reset all cache and wipe all local data? This will reset every single thing on this site.')) {
-      await resetDatabaseToDefaults();
-    }
+  const handleResetDefaults = () => {
+    setConfirmResetType('ALL_DATA');
   };
 
   const handleAddFundsSubmit = async (e: React.FormEvent) => {
@@ -1020,25 +1095,25 @@ export function ProfileSection() {
   }
 
   return (
-    <div className="w-full md:max-w-xl lg:max-w-2xl md:mx-auto space-y-4 text-white pb-6 animate-fade-up px-1 sm:px-0">
+    <div className="w-full md:max-w-xl lg:max-w-2xl md:mx-auto space-y-6 text-fg animate-fade-up">
 
       {/* ── Toast Notification ── */}
       {feedbackMsg && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[#485F2C] text-white px-4 py-2 rounded-xl border border-[#6B8A44] shadow-2xl flex items-center gap-2 text-xs sm:text-sm font-semibold animate-fade-in">
-          <CheckCircle2 className="w-4 h-4 text-[#C5E89B]" />
+        <div role="status" className="fixed top-4 left-1/2 -translate-x-1/2 z-[10030] max-w-[calc(100vw-2.5rem)] bg-surface text-fg px-4 py-2.5 rounded-lg border border-line-strong shadow-xl flex items-center gap-2 text-label font-medium animate-fade-in">
+          <CheckCircle2 className="w-4 h-4 text-brand shrink-0" />
           <span>{feedbackMsg}</span>
         </div>
       )}
 
       {/* ── Top Header: Settings (Figma Style) ── */}
-      <div className="pt-2 pb-1 flex items-center justify-between">
-        <h1 className="font-bold text-2xl sm:text-3xl text-white tracking-tight">
+      <div className="flex items-center justify-between">
+        <h1 className="text-title font-bold text-fg">
           Settings
         </h1>
       </div>
 
       {/* ── Profile Card ── */}
-      <div className="relative bg-[#4E6732] rounded-2xl p-4 sm:p-5 text-white shadow-lg overflow-hidden transition-all flex items-center justify-between min-h-[80px] gap-3">
+      <div className="relative bg-primary rounded-2xl p-4 text-ink overflow-hidden flex items-center justify-between min-h-[88px] gap-3">
         <div
           onClick={() => {
             setRenameInput(session && !session.isGuest ? (session.name || userName) : userName);
@@ -1048,12 +1123,12 @@ export function ProfileSection() {
           title="Tap to rename"
         >
           <div className="flex items-center gap-2">
-            <h2 className="font-bold text-base sm:text-lg text-white leading-tight truncate group-hover:underline">
+            <h2 className="font-display font-semibold text-heading text-ink truncate group-hover:underline">
               {session && !session.isGuest ? (session.name || userName) : userName}
             </h2>
-            <Pencil className="w-3.5 h-3.5 text-white/70 group-hover:text-white shrink-0 opacity-70 group-hover:opacity-100 transition-opacity" />
+            <Pencil aria-hidden="true" className="w-4 h-4 text-ink/60 group-hover:text-ink shrink-0 transition-colors" />
           </div>
-          <p className="text-white/70 text-xs sm:text-sm mt-1 truncate font-normal">
+          <p className="text-ink/75 text-label mt-0.5 truncate">
             {session && !session.isGuest ? session.email : 'Offline Vault'}
           </p>
         </div>
@@ -1063,11 +1138,11 @@ export function ProfileSection() {
           <button
             type="button"
             onClick={() => setShowSignOutConfirm(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-black/25 hover:bg-red-500/25 hover:text-red-200 border border-white/15 text-white/90 text-xs font-medium transition-all cursor-pointer shrink-0"
-            title="Sign Out"
+            className="flex items-center gap-1.5 min-h-10 px-3.5 rounded-lg bg-ink/10 hover:bg-ink/20 text-ink text-label font-semibold transition-colors cursor-pointer shrink-0"
+            title="Sign out"
           >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Sign Out</span>
+            <LogOut aria-hidden="true" className="w-4 h-4" />
+            <span>Sign out</span>
           </button>
         ) : (
           <button
@@ -1076,54 +1151,70 @@ export function ProfileSection() {
               setAuthMode('signin');
               setShowAuthModal(true);
             }}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-black/30 hover:bg-black/50 border border-white/20 hover:border-white/40 text-white font-semibold text-xs transition-all shadow-sm active:scale-95 cursor-pointer shrink-0"
-            title="Sign In"
+            className="flex items-center gap-1.5 min-h-10 px-3.5 rounded-lg bg-ink hover:bg-ink/85 text-cream text-label font-semibold transition-colors active:scale-95 cursor-pointer shrink-0"
+            title="Sign in"
           >
-            <LogIn className="w-3.5 h-3.5 text-[#C5E89B]" />
-            <span>Sign In</span>
+            <LogIn aria-hidden="true" className="w-4 h-4" />
+            <span>Sign in</span>
           </button>
         )}
       </div>
 
       {/* ── Accounts & Categories Section ── */}
-      <div className="pt-2 space-y-3">
-        <h3 className="font-bold text-base sm:text-lg text-white">Accounts & Categories</h3>
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-heading font-semibold text-fg">Accounts & Categories</h3>
+          {onAddCategory && (
+            <button
+              type="button"
+              data-guide-target="create-category"
+              onClick={onAddCategory}
+              aria-label="Add category"
+              title="Add category"
+              className="btn btn-outline btn-sm shrink-0"
+            >
+              <Plus aria-hidden="true" className="w-4 h-4 text-brand" />
+              <span>Add</span>
+            </button>
+          )}
+        </div>
 
         {/* Figma Segmented Control: dark oval container with full rounded green pill */}
-        <div className="bg-[#242621] p-1 rounded-full flex items-center">
+        <div className="bg-surface border border-line p-1 rounded-lg flex items-center gap-1">
           <button
             onClick={() => setActiveSegment('my-account')}
-            className={`flex-1 py-2 px-3 rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer text-center ${
+            className={`flex-1 min-h-10 px-3 rounded-md text-label font-semibold transition-colors cursor-pointer text-center ${
               activeSegment === 'my-account'
-                ? 'bg-[#4E6732] text-white shadow-sm'
-                : 'text-[#8E9089] hover:text-white'
+                ? 'bg-primary text-ink'
+                : 'text-sage hover:text-fg hover:bg-surface-raised'
             }`}
           >
-            My Account
+            My account
           </button>
           <button
             onClick={() => setActiveSegment('all-categories')}
-            className={`flex-1 py-2 px-3 rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer text-center ${
+            className={`flex-1 min-h-10 px-3 rounded-md text-label font-semibold transition-colors cursor-pointer text-center ${
               activeSegment === 'all-categories'
-                ? 'bg-[#4E6732] text-white shadow-sm'
-                : 'text-[#8E9089] hover:text-white'
+                ? 'bg-primary text-ink'
+                : 'text-sage hover:text-fg hover:bg-surface-raised'
             }`}
           >
-            All Categories
+            All categories
           </button>
         </div>
 
         {/* Content Card below segmented control (Exact Figma Node 554-1763) */}
-        <div className="bg-[#1C1A16] rounded-2xl p-4 sm:p-5 border border-[#2B2925] space-y-4">
-          <div className="flex items-center justify-between pb-1">
-            <span className="font-semibold text-sm sm:text-base text-white">
-              {activeSegment === 'all-categories' ? 'All Categories' : 'My Account'}
+        <div className="card p-4 space-y-4">
+          <div className="flex items-center justify-between min-h-8">
+            <span className="font-display font-semibold text-base text-fg">
+              {activeSegment === 'all-categories' ? 'All categories' : 'My account'}
             </span>
             {activeSegment === 'all-categories' && (
               <button
                 onClick={() => setSubView('account-categories')}
-                className="p-1 text-[#888] hover:text-white transition-colors cursor-pointer"
-                title="Edit Allocation Rules"
+                aria-label="Edit how money is split"
+                className="-mr-2 flex h-10 w-10 items-center justify-center rounded-lg text-sage hover:text-fg hover:bg-surface-raised transition-colors cursor-pointer"
+                title="Edit how money is split"
               >
                 <Pencil className="w-4 h-4" />
               </button>
@@ -1134,7 +1225,7 @@ export function ProfileSection() {
             /* 1. All Categories Tab */
             <>
               {categoriesList.length > 0 ? (
-                <div className="divide-y divide-[#2B2925]">
+                <div className="divide-y divide-line">
                   {categoriesList.map(cat => {
                     return (
                       <div
@@ -1145,17 +1236,17 @@ export function ProfileSection() {
                           <span
                             className={`w-2.5 h-2.5 rounded-full shrink-0 ${
                               cat.name.toLowerCase().includes('need')
-                                ? 'bg-[#8EBA55]'
+                                ? 'bg-primary'
                                 : cat.name.toLowerCase().includes('want')
-                                ? 'bg-[#4A90E2]'
-                                : 'bg-[#E5A93C]'
+                                ? 'bg-primary-hover'
+                                : 'bg-accent'
                             }`}
                           />
-                          <span className="text-sm font-medium text-white group-hover:text-white/95">
+                          <span className="text-sm font-medium text-fg group-hover:text-fg/95">
                             {cat.name}
                           </span>
                         </div>
-                        <span className="text-sm font-semibold text-white/90">
+                        <span className="text-sm font-semibold text-fg/90">
                           {cat.percentage}%
                         </span>
                       </div>
@@ -1163,7 +1254,7 @@ export function ProfileSection() {
                   })}
                 </div>
               ) : (
-                <div className="py-6 text-center text-[#888] text-xs">
+                <div className="py-6 text-center text-sage text-xs">
                   No categories created yet. Tap the edit pencil to create categories.
                 </div>
               )}
@@ -1172,20 +1263,25 @@ export function ProfileSection() {
             /* 2. My Account Tab */
             <>
               {accountsList.length > 0 ? (
-                <div className="divide-y divide-[#2B2925]">
+                <div className="divide-y divide-line">
                   {accountsList.map(acc => {
                     const unallocated = unallocatedByAccount[acc.id] || 0;
-                    const pool = Math.max(0, acc.amount - unallocated);
+                    // Money this account put into categories: balance + what it already spent − what's parked in Default.
+                    // (The balance already has spends taken out; using it directly would count each spend twice.)
+                    const accSpent = ledger
+                      .filter(op => op.accountId === acc.id && op.type === 'EXPENSE')
+                      .reduce((sum, op) => sum + Number(op.amount) / 100, 0);
+                    const pool = Math.max(0, acc.amount + accSpent - unallocated);
                     const isExpanded = acc.id === selectedAccountId;
 
                     // Recursive renderer for an envelope node with subcategories
                     const renderEnvelopeNode = (node: CategoryNodeAllocation, parentAlloc: number, depth: number = 0): React.ReactNode => {
-                      const alloc = Math.round((parentAlloc * node.percentage) / 100);
-                      const nodeKeyWord = node.name.toLowerCase().split(' ')[0] || '';
+                      const alloc = Math.round(parentAlloc * node.percentage) / 100;
+                      // Match spends by this rule's id or the real category with the same name (no fuzzy word matching).
+                      const storeId = categories.find(c => c.name.trim().toLowerCase() === node.name.trim().toLowerCase())?.id;
                       const spent = ledger
                         .filter(op => op.accountId === acc.id && op.type === 'EXPENSE' && op.referenceId && (
-                          op.referenceId === node.id ||
-                          op.referenceId.toLowerCase().includes(nodeKeyWord)
+                          op.referenceId === node.id || op.referenceId === storeId
                         ))
                         .reduce((sum, op) => sum + Number(op.amount) / 100, 0);
                       const available = Math.max(0, alloc - spent);
@@ -1208,43 +1304,43 @@ export function ProfileSection() {
                               }
                             }}
                             className={`flex items-center justify-between p-2.5 rounded-lg border transition-all ${
-                              depth === 0 ? 'bg-[#12110E] border-[#222]' : 'bg-[#161512] border-[#282622] ml-3'
-                            } ${hasChildren ? 'cursor-pointer hover:border-[#38352C]' : ''}`}
+                              depth === 0 ? 'bg-canvas border-line' : 'bg-surface border-line ml-3'
+                            } ${hasChildren ? 'cursor-pointer hover:border-line-strong' : ''}`}
                           >
                             <div className="flex items-center gap-2">
                               {hasChildren ? (
                                 <ChevronRight
-                                  className={`w-3.5 h-3.5 text-[#888] transition-transform duration-200 shrink-0 ${
-                                    isNodeExpanded ? 'rotate-90 text-[#8EBA55]' : ''
+                                  className={`w-3.5 h-3.5 text-sage transition-transform duration-200 shrink-0 ${
+                                    isNodeExpanded ? 'rotate-90 text-brand' : ''
                                   }`}
                                 />
                               ) : (
                                 <span
                                   className={`w-2 h-2 rounded-full shrink-0 ${
                                     node.name.toLowerCase().includes('need') || node.name.toLowerCase().includes('rent')
-                                      ? 'bg-[#8EBA55]'
+                                      ? 'bg-primary'
                                       : node.name.toLowerCase().includes('want') || node.name.toLowerCase().includes('dining')
-                                      ? 'bg-[#4A90E2]'
-                                      : 'bg-[#E5A93C]'
+                                      ? 'bg-primary-hover'
+                                      : 'bg-accent'
                                   }`}
                                 />
                               )}
                               <div>
                                 <div className="flex items-center gap-1.5">
-                                  <span className="text-xs font-semibold text-white">{node.name}</span>
-                                  <span className="text-[10px] text-[#888]">({node.percentage}%)</span>
+                                  <span className="text-xs font-semibold text-fg">{node.name}</span>
+                                  <span className="text-2xs text-sage">({node.percentage}%)</span>
                                 </div>
-                                <span className="text-[10px] text-[#777]">
+                                <span className="text-2xs text-sage-dim">
                                   Alloc: ₹{alloc.toLocaleString('en-IN')} · Spent: ₹{spent.toLocaleString('en-IN')}
                                 </span>
                               </div>
                             </div>
 
                             <div className="text-right">
-                              <span className="text-xs font-bold text-[#A8E063] block">
+                              <span className="text-xs font-bold text-brand block">
                                 ₹{available.toLocaleString('en-IN')}
                               </span>
-                              <span className="text-[9px] text-[#666]">available</span>
+                              <span className="text-2xs text-sage-dim">available</span>
                             </div>
                           </div>
 
@@ -1268,15 +1364,15 @@ export function ProfileSection() {
                           className="flex items-center justify-between cursor-pointer group py-1"
                         >
                           <div className="flex items-center gap-3">
-                            <div className="w-8 h-8 rounded-xl bg-[#242621] border border-[#333] flex items-center justify-center text-[#8EBA55] shrink-0">
+                            <div className="w-8 h-8 rounded-xl bg-surface-raised border border-line-strong flex items-center justify-center text-brand shrink-0">
                               <Wallet className="w-4 h-4" />
                             </div>
                             <div>
-                              <span className="text-sm font-medium text-white group-hover:text-white/95 block">
+                              <span className="text-sm font-medium text-fg group-hover:text-fg/95 block">
                                 {acc.name}
                               </span>
-                              <span className="text-[10px] text-[#8E8A82] block">
-                                {isExpanded ? 'Tap to collapse breakdown' : 'Tap to inspect categories & reallocate'}
+                              <span className="text-2xs text-sage block">
+                                {isExpanded ? 'Hide details' : 'Show details'}
                               </span>
                             </div>
                           </div>
@@ -1289,33 +1385,33 @@ export function ProfileSection() {
                                 setFundsAccountId(acc.id);
                                 setShowAddFundsModal(true);
                               }}
-                              className="px-2.5 py-1 rounded-lg bg-[#4A622F] hover:bg-[#587437] text-white font-bold text-xs flex items-center gap-1 shrink-0 cursor-pointer shadow-sm transition-all"
+                              className="px-2.5 py-1 rounded-lg bg-primary hover:bg-primary-hover text-ink font-bold text-xs flex items-center gap-1 shrink-0 cursor-pointer shadow-sm transition-all"
                             >
                               <Plus className="w-3.5 h-3.5" />
                               <span>Add Funds</span>
                             </button>
                             <div className="text-right">
-                              <span className="text-sm font-semibold text-white num-display block">
+                              <span className="text-sm font-semibold text-fg num-display block">
                                 ₹{acc.amount.toLocaleString('en-IN')}
                               </span>
                               {unallocated > 0 && (
-                                <span className="text-[10px] text-[#E8C47A] font-medium">
+                                <span className="text-2xs text-alert font-medium">
                                   ₹{unallocated.toLocaleString('en-IN')} in General Funds
                                 </span>
                               )}
                             </div>
-                            <ChevronDown className={`w-4 h-4 text-[#888] transition-transform duration-200 ${isExpanded ? 'rotate-180 text-[#8EBA55]' : ''}`} />
+                            <ChevronDown className={`w-4 h-4 text-sage transition-transform duration-200 ${isExpanded ? 'rotate-180 text-brand' : ''}`} />
                           </div>
                         </div>
 
                         {isExpanded && (
-                          <div className="mt-2.5 p-3.5 bg-[#171613] rounded-xl border border-[#2D2A24] space-y-3 animate-fade-in">
-                            <div className="flex items-center justify-between border-b border-[#26241F] pb-2">
+                          <div className="mt-2.5 p-3.5 bg-surface rounded-xl border border-line space-y-3 animate-fade-in">
+                            <div className="flex items-center justify-between border-b border-line pb-2">
                               <div className="flex items-center gap-1.5">
-                                <Layers className="w-3.5 h-3.5 text-[#8EBA55]" />
-                                <span className="text-xs font-bold text-white uppercase tracking-wider">Account Categories</span>
+                                <Layers className="w-3.5 h-3.5 text-brand" />
+                                <span className="text-xs font-bold text-fg uppercase tracking-wider">Account Categories</span>
                               </div>
-                              <span className="text-[11px] text-[#8E8A82]">Net Available Funds</span>
+                              <span className="text-2xs text-sage">Net Available Funds</span>
                             </div>
 
                             {/* Envelopes Table with Net Math */}
@@ -1323,9 +1419,9 @@ export function ProfileSection() {
                               {hierarchicalTree.length > 0 ? (
                                 hierarchicalTree.map(rootNode => renderEnvelopeNode(rootNode, pool, 0))
                               ) : (
-                                <div className="p-3 bg-[#191814] rounded-lg border border-[#2D2A24] text-center space-y-1">
-                                  <p className="text-xs text-[#8E8A82]">No categories created yet.</p>
-                                  <p className="text-[10px] text-[#666]">
+                                <div className="p-3 bg-surface rounded-lg border border-line text-center space-y-1">
+                                  <p className="text-xs text-sage">No categories created yet.</p>
+                                  <p className="text-2xs text-sage-dim">
                                     All account funds ({acc.amount > 0 ? `₹${acc.amount.toLocaleString('en-IN')}` : '₹0'}) are in General Balance.
                                   </p>
                                 </div>
@@ -1333,22 +1429,22 @@ export function ProfileSection() {
 
                               {/* General Funds (Single unspread category) */}
                               {unallocated > 0 && (
-                                <div className="flex items-center justify-between bg-[#191814] p-2.5 rounded-lg border border-[#3E382A]">
+                                <div className="flex items-center justify-between bg-surface p-2.5 rounded-lg border border-line-strong">
                                   <div>
                                     <div className="flex items-center gap-2">
-                                      <span className="w-2 h-2 rounded-full bg-[#E8C47A]" />
-                                      <span className="text-xs font-semibold text-white">General Funds</span>
-                                      <span className="text-[9px] bg-[#3A3222] text-[#E8C47A] px-1.5 py-0.5 rounded font-bold">General Pool</span>
+                                      <span className="w-2 h-2 rounded-full bg-accent" />
+                                      <span className="text-xs font-semibold text-fg">General Funds</span>
+                                      <span className="text-2xs bg-line text-alert px-1.5 py-0.5 rounded font-bold">General Pool</span>
                                     </div>
-                                    <span className="text-[10px] text-[#A69B85]">
+                                    <span className="text-2xs text-sage">
                                       Flexible unallocated buffer · Not split across subcategories
                                     </span>
                                   </div>
                                   <div className="text-right">
-                                    <span className="text-xs font-bold text-[#E8C47A] block">
+                                    <span className="text-xs font-bold text-alert block">
                                       ₹{unallocated.toLocaleString('en-IN')}
                                     </span>
-                                    <span className="text-[9px] text-[#888]">available</span>
+                                    <span className="text-2xs text-sage">available</span>
                                   </div>
                                 </div>
                               )}
@@ -1356,13 +1452,13 @@ export function ProfileSection() {
 
                             {/* Account Cash Flow (Income Streams & Recurring Spends / EMIs) */}
                             {hasCashFlow && (
-                              <div className="pt-2 border-t border-[#26241F] space-y-2">
+                              <div className="pt-2 border-t border-line space-y-2">
                                 <div className="flex items-center justify-between">
-                                  <span className="text-[11px] font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
-                                    <RefreshCw className="w-3 h-3 text-[#A8E063]" />
+                                  <span className="text-2xs font-bold text-fg uppercase tracking-wider flex items-center gap-1.5">
+                                    <RefreshCw className="w-3 h-3 text-brand" />
                                     Cash Flow & Schedules
                                   </span>
-                                  <span className="text-[10px] text-[#888]">
+                                  <span className="text-2xs text-sage">
                                     {accIncomes.length} Income · {accSpends.length} Spends
                                   </span>
                                 </div>
@@ -1372,30 +1468,30 @@ export function ProfileSection() {
                                   <div
                                     key={src.id}
                                     onClick={() => openEditIncomeModal(src)}
-                                    className="p-2.5 bg-[#12110E] hover:bg-[#181713] rounded-xl border border-[#222] hover:border-[#3D3A2F] flex items-center justify-between gap-2 cursor-pointer transition-all group"
+                                    className="p-2.5 bg-canvas hover:bg-surface rounded-xl border border-line hover:border-line-strong flex items-center justify-between gap-2 cursor-pointer transition-all group"
                                     title="Tap to edit this income stream"
                                   >
                                     <div className="space-y-0.5 min-w-0">
                                       <div className="flex items-center gap-2">
-                                        <span className="font-semibold text-xs text-white group-hover:text-[#A8E063] transition-colors truncate">
+                                        <span className="font-semibold text-xs text-fg group-hover:text-brand transition-colors truncate">
                                           {src.name}
                                         </span>
-                                        <span className="text-[9px] px-1.5 py-0.2 rounded bg-[#2D2A24] text-[#C5E89B] font-medium shrink-0">
+                                        <span className="text-2xs px-1.5 py-0.5 rounded bg-line text-brand font-medium shrink-0">
                                           {src.frequency === 'ONE_TIME' ? 'One-Time' : `Day ${src.dayOfMonth || 1}`}
                                         </span>
-                                        <span className="text-[9px] px-1.5 py-0.2 rounded bg-[#232B1C] text-[#A8E063] border border-[#3E5227] font-semibold shrink-0">
+                                        <span className="text-2xs px-1.5 py-0.5 rounded bg-surface-raised text-brand border border-primary-pressed font-semibold shrink-0">
                                           {src.allocationMode === 'SPREAD' ? '50/30/20' : 'General'}
                                         </span>
                                       </div>
-                                      <p className="text-[10px] text-[#888]">
+                                      <p className="text-2xs text-sage">
                                         ₹{src.amount.toLocaleString('en-IN')} · Tap to adjust rules or frequency
                                       </p>
                                     </div>
                                     <div className="flex items-center gap-2 shrink-0">
-                                      <span className="text-xs font-bold text-[#A8E063]">
+                                      <span className="text-xs font-bold text-brand">
                                         +₹{src.amount.toLocaleString('en-IN')}
                                       </span>
-                                      <Pencil className="w-3 h-3 text-[#666] group-hover:text-white" />
+                                      <Pencil className="w-3 h-3 text-sage-dim group-hover:text-fg" />
                                     </div>
                                   </div>
                                 ))}
@@ -1404,18 +1500,18 @@ export function ProfileSection() {
                                 {accSpends.map(spend => (
                                   <div
                                     key={spend.id}
-                                    className="p-2.5 bg-[#12110E] rounded-xl border border-[#222] flex items-center justify-between gap-2"
+                                    className="p-2.5 bg-canvas rounded-xl border border-line flex items-center justify-between gap-2"
                                   >
                                     <div className="space-y-0.5 min-w-0">
                                       <div className="flex items-center gap-2">
-                                        <span className="font-semibold text-xs text-white truncate">
+                                        <span className="font-semibold text-xs text-fg truncate">
                                           {spend.name}
                                         </span>
-                                        <span className="text-[9px] px-1.5 py-0.2 rounded bg-[#3D2D1A] text-[#E5A93C] font-medium shrink-0">
+                                        <span className="text-2xs px-1.5 py-0.5 rounded bg-accent/15 text-alert font-medium shrink-0">
                                           Due {spend.dueDay}th
                                         </span>
                                       </div>
-                                      <p className="text-[10px] text-[#888]">
+                                      <p className="text-2xs text-sage">
                                         ₹{spend.amount.toLocaleString('en-IN')} · {spend.frequency} · Deducts from {spend.categoryId.replace('cat-', '')}
                                       </p>
                                     </div>
@@ -1423,7 +1519,7 @@ export function ProfileSection() {
                                       <button
                                         type="button"
                                         onClick={() => payScheduledSpendEarly(spend.id)}
-                                        className="py-1 px-2 rounded-lg bg-[#E5832E] hover:bg-[#F28F38] text-black font-bold text-[10px] transition-all cursor-pointer flex items-center gap-1"
+                                        className="py-1 px-2 rounded-lg bg-accent hover:bg-accent text-ink font-bold text-2xs transition-all cursor-pointer flex items-center gap-1"
                                         title="Pay now ahead of schedule"
                                       >
                                         <Zap className="w-3 h-3" />
@@ -1435,7 +1531,7 @@ export function ProfileSection() {
                                           deleteScheduledSpend(spend.id);
                                           showToast(`Removed scheduled spend "${spend.name}"`);
                                         }}
-                                        className="p-1 rounded-lg text-[#666] hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
+                                        className="p-1 rounded-lg text-sage-dim hover:text-danger hover:bg-danger/10 transition-colors cursor-pointer"
                                         title="Delete EMI / Bill"
                                       >
                                         <Trash2 className="w-3.5 h-3.5" />
@@ -1456,7 +1552,7 @@ export function ProfileSection() {
                                   setFundsAccountId(acc.id);
                                   setShowAddFundsModal(true);
                                 }}
-                                className="flex-1 py-2 px-2.5 rounded-xl bg-[#4A622F] hover:bg-[#587437] active:scale-[0.99] text-white font-semibold text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
+                                className="btn btn-primary btn-sm flex-1"
                               >
                                 <Plus className="w-3.5 h-3.5" />
                                 <span>Add Funds</span>
@@ -1467,10 +1563,10 @@ export function ProfileSection() {
                                   e.stopPropagation();
                                   navigateToAccountHistory(acc.id);
                                 }}
-                                className="py-2 px-3 rounded-xl bg-[#242621] hover:bg-[#2F322B] border border-[#3E4A30] text-[#DCE8C8] hover:text-white font-medium text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                                className="btn btn-outline btn-sm"
                                 title="View Account History"
                               >
-                                <History className="w-3.5 h-3.5 text-[#8EBA55]" />
+                                <History className="w-3.5 h-3.5 text-brand" />
                                 <span>History</span>
                               </button>
                               <button
@@ -1481,7 +1577,7 @@ export function ProfileSection() {
                                   setEditingAccountName(acc.name);
                                   setShowEditAccountModal(true);
                                 }}
-                                className="py-2 px-3 rounded-xl bg-[#242621] hover:bg-[#2F322B] border border-[#3E4A30] text-[#DCE8C8] hover:text-white font-medium text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                                className="btn btn-outline btn-sm"
                                 title="Edit Account Details"
                               >
                                 <Pencil className="w-3.5 h-3.5" />
@@ -1495,7 +1591,7 @@ export function ProfileSection() {
                   })}
                 </div>
               ) : (
-                <div className="py-6 text-center text-[#888] text-xs">
+                <div className="py-6 text-center text-sage text-label">
                   No accounts added yet.
                 </div>
               )}
@@ -1506,19 +1602,19 @@ export function ProfileSection() {
                   type="button"
                   data-guide-target="add-account"
                   onClick={() => setShowAddAccountModal(true)}
-                  className="w-full py-3.5 rounded-xl bg-[#242621] hover:bg-[#2F322B] active:scale-[0.99] text-[#DCE8C8] hover:text-white border border-[#3E4A30] font-bold text-sm transition-all shadow-md cursor-pointer text-center flex items-center justify-center gap-2"
+                  className="btn btn-outline w-full"
                 >
-                  <Plus className="w-4 h-4 text-[#8EBA55]" />
-                  <span>Add Account</span>
+                  <Plus aria-hidden="true" className="w-4 h-4 text-brand" />
+                  <span>Add account</span>
                 </button>
 
                 {accountsList.length > 1 && (
                   <button
                     type="button"
-                    onClick={() => setShowTransferModal(true)}
-                    className="w-full py-3 rounded-xl bg-[#E87A24] hover:bg-[#F38936] active:scale-[0.99] text-[#141310] font-bold text-sm transition-all shadow-md cursor-pointer text-center"
+                    onClick={openTransfer}
+                    className="btn btn-primary w-full"
                   >
-                    Transfer Funds Between Accounts
+                    Transfer between accounts
                   </button>
                 )}
               </div>
@@ -1528,13 +1624,14 @@ export function ProfileSection() {
       </div>
 
       {/* ── Goals Section ── */}
-      <div className="pt-1 space-y-2.5">
+      <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h3 className="font-bold text-base text-white">Savings Goals</h3>
+          <h3 className="text-heading font-semibold text-fg">Goals</h3>
           <button
             onClick={() => setShowAddGoalModal(true)}
-            className="w-7 h-7 rounded-lg bg-[#201F1B] border border-[#2E2C27] text-[#888] hover:text-white flex items-center justify-center transition-all cursor-pointer"
-            title="Add Goal"
+            aria-label="Add goal"
+            className="w-10 h-10 rounded-lg bg-surface border border-line text-brand hover:bg-surface-raised flex items-center justify-center transition-colors cursor-pointer"
+            title="Add goal"
           >
             <Plus className="w-4 h-4" />
           </button>
@@ -1546,13 +1643,13 @@ export function ProfileSection() {
             {goalsList.map(goal => (
               <div
                 key={goal.id}
-                className="bg-[#1C1A16] rounded-2xl p-3 border border-[#282622] flex flex-col items-center justify-between text-center min-h-[145px]"
+                className="card p-3 flex flex-col items-center justify-between text-center min-h-[148px]"
               >
                 <div>
-                  <h4 className="font-semibold text-xs text-white truncate max-w-full">
+                  <h4 className="font-semibold text-xs text-fg truncate max-w-full">
                     {goal.name}
                   </h4>
-                  <p className="text-[10px] text-[#7A7872] mt-0.5 truncate">
+                  <p className="text-2xs text-sage-dim mt-0.5 truncate">
                     {goal.targetDate}
                   </p>
                 </div>
@@ -1562,63 +1659,79 @@ export function ProfileSection() {
                   <CircularProgress percentage={goal.percentage} size={48} strokeWidth={4.5} />
                 </div>
 
-                <p className="text-[10px] text-[#9E9C95] font-semibold truncate max-w-full num-display">
+                <p className="text-2xs text-sage font-semibold truncate max-w-full num-display">
                   {goal.amountText}
                 </p>
               </div>
             ))}
           </div>
         ) : (
-          <div className="bg-[#1C1A16] rounded-2xl border border-[#282622] p-5 text-center text-[#888] text-xs">
-            No savings goals set yet. Tap + to create your first goal.
+          <div className="card px-5 py-6 text-center text-sage text-label">
+            No savings goals yet. Tap + to create your first one.
           </div>
         )}
       </div>
 
+      {/* ── Templates (Figma: Templates → Browse Templates) ── */}
+      <div className="space-y-3">
+        <h3 className="text-heading font-semibold text-fg">Templates</h3>
+        <button
+          type="button"
+          onClick={() => setShowTemplatesModal(true)}
+          className="card w-full min-h-[64px] flex items-center justify-between gap-3 px-4 py-3 hover:bg-surface-raised transition-colors cursor-pointer text-left"
+        >
+          <span>
+            <span className="block text-body font-medium text-fg">Browse templates</span>
+            <span className="block text-xs text-sage">Ready-made category splits, like 50/30/20</span>
+          </span>
+          <ChevronRight aria-hidden="true" className="w-4 h-4 text-sage" />
+        </button>
+      </div>
+
       {/* ── Data & Backups Section ── */}
-      <div className="pt-1 space-y-2.5">
-        <div className="flex items-center justify-between">
-          <h3 className="font-bold text-base text-white">Data & Backups</h3>
-          <span className="text-[10px] font-bold text-[#A6C485] bg-[#4A622F]/20 px-2.5 py-0.5 rounded-full border border-[#587437]/30 flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#A6C485]" />
-            Encrypted & Secure
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-heading font-semibold text-fg">Data & Backups</h3>
+          <span className="font-brand text-2xs font-medium text-brand bg-primary/15 px-2.5 py-1 rounded-full flex items-center gap-1.5 shrink-0">
+            <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-primary" />
+            Stored on this device
           </span>
         </div>
 
-        <div className="bg-[#1C1A16] rounded-2xl border border-[#282622] p-4 space-y-3 shadow-md">
+        <div className="card p-4 space-y-4">
           {/* Quick Storage Stats */}
           <div className="grid grid-cols-4 gap-2">
-            <div className="bg-[#12110E] p-2 rounded-xl text-center border border-[#282622]">
-              <span className="block text-2xs text-[#888]">Accounts</span>
-              <span className="text-xs font-bold text-white num-display">{accounts.length}</span>
+            <div className="bg-canvas px-1 py-2.5 rounded-lg text-center min-w-0">
+              <span className="block font-brand text-lg font-semibold text-fg leading-tight">{accounts.length}</span>
+              <span className="block text-2xs text-sage truncate">Accounts</span>
             </div>
-            <div className="bg-[#12110E] p-2 rounded-xl text-center border border-[#282622]">
-              <span className="block text-2xs text-[#888]">Categories</span>
-              <span className="text-xs font-bold text-white num-display">{categories.length}</span>
+            <div className="bg-canvas px-1 py-2.5 rounded-lg text-center min-w-0">
+              <span className="block font-brand text-lg font-semibold text-fg leading-tight">{categories.length}</span>
+              <span className="block text-2xs text-sage truncate">Categories</span>
             </div>
-            <div className="bg-[#12110E] p-2 rounded-xl text-center border border-[#282622]">
-              <span className="block text-2xs text-[#888]">Ledger</span>
-              <span className="text-xs font-bold text-white num-display">{ledger.length}</span>
+            <div className="bg-canvas px-1 py-2.5 rounded-lg text-center min-w-0">
+              <span className="block font-brand text-lg font-semibold text-fg leading-tight">{ledger.length}</span>
+              <span className="block text-2xs text-sage truncate">Entries</span>
             </div>
-            <div className="bg-[#12110E] p-2 rounded-xl text-center border border-[#282622]">
-              <span className="block text-2xs text-[#888]">Goals</span>
-              <span className="text-xs font-bold text-white num-display">{goals.length}</span>
+            <div className="bg-canvas px-1 py-2.5 rounded-lg text-center min-w-0">
+              <span className="block font-brand text-lg font-semibold text-fg leading-tight">{goals.length}</span>
+              <span className="block text-2xs text-sage truncate">Goals</span>
             </div>
           </div>
 
           {/* Backup Action Buttons */}
-          <div className="flex gap-2 pt-0.5">
+          <div className="grid grid-cols-2 gap-2">
             <button
               onClick={handleExportBackup}
-              className="flex-1 py-2 px-3 rounded-xl bg-[#201F1B] hover:bg-[#282622] border border-[#2D2B26] hover:border-[#485F2C] text-white font-semibold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm active:scale-98"
+              className="btn btn-outline btn-sm flex-1"
             >
-              <Download className="w-3.5 h-3.5 text-[#A6C485]" />
-              <span>Export JSON</span>
+              <Download aria-hidden="true" className="w-4 h-4 text-brand" />
+              <span>Export</span>
             </button>
 
-            <label className="flex-1 py-2 px-3 rounded-xl bg-[#201F1B] hover:bg-[#282622] border border-[#2D2B26] hover:border-[#485F2C] text-white font-semibold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm active:scale-98">
-              <Upload className="w-3.5 h-3.5 text-[#C5E89B]" />
-              <span>Import JSON</span>
+            <label className="btn btn-outline btn-sm">
+              <Upload aria-hidden="true" className="w-4 h-4 text-brand" />
+              <span>Import</span>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -1630,48 +1743,41 @@ export function ProfileSection() {
           </div>
 
           {/* Browser Storage Permission & Persistence Status */}
-          <div className="pt-2 border-t border-[#282622] flex items-center justify-between text-xs">
-            <div className="flex items-center gap-2">
-              <div className={`w-2 h-2 rounded-full ${storageInfo?.isPersisted ? 'bg-[#9CD669]' : 'bg-[#E08518]'}`} />
-              <span className="text-[#8E8A82]">
-                {storageInfo?.isPersisted ? 'Storage: Persistent' : 'Storage: Browser Offline'}
+          <div className="pt-3 border-t border-line space-y-1">
+            <div className="flex items-center gap-2 text-label">
+              <span aria-hidden="true" className={`w-2 h-2 rounded-full shrink-0 ${storageInfo?.isPersisted ? 'bg-primary' : 'bg-accent'}`} />
+              <span className="text-sage">
+                {storageInfo?.isPersisted ? 'Kept safe by this browser' : 'Browser may clear this data'}
               </span>
               {storageInfo?.usageFormatted && (
-                <span className="text-[#666]">({storageInfo.usageFormatted})</span>
+                <span className="font-brand text-sage-dim ml-auto">{storageInfo.usageFormatted}</span>
               )}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-x-5 -ml-0.5">
               {!storageInfo?.isPersisted && (
                 <button
                   type="button"
                   onClick={handleRequestStorage}
-                  className="text-[11px] font-semibold text-[#8EBA55] hover:underline cursor-pointer"
+                  className="min-h-10 px-0.5 text-label font-medium text-brand hover:underline cursor-pointer"
                 >
-                  Enable Persistence
+                  Keep data safe
                 </button>
               )}
               <button
                 type="button"
-                onClick={() => {
-                  if (typeof window !== 'undefined') {
-                    localStorage.removeItem('richingness_onboarding_completed');
-                    localStorage.removeItem('richingness_live_tour');
-                    setActiveTab('dashboard');
-                    window.dispatchEvent(new CustomEvent('richingness:replay-tour'));
-                  }
-                }}
-                className="text-[11px] font-semibold text-[#A8E063] hover:underline cursor-pointer"
-                title="Replay the guided interactive walkthrough"
+                onClick={replaySetupTour}
+                className="min-h-10 px-0.5 text-label font-medium text-brand hover:underline cursor-pointer"
+                title="Restart onboarding from the Get Started welcome screen"
               >
-                Replay Guided Tour
+                Restart onboarding
               </button>
               <button
                 type="button"
                 onClick={handleResetDefaults}
-                className="text-[11px] font-semibold text-[#EF4444] hover:underline cursor-pointer"
+                className="min-h-10 px-0.5 text-label font-medium text-danger hover:underline cursor-pointer"
                 title="Clear all local data and reset cache"
               >
-                Reset Cache
+                Reset all data
               </button>
             </div>
           </div>
@@ -1679,32 +1785,30 @@ export function ProfileSection() {
       </div>
 
 
-      {/* ── Appearance & Theme (Dark Black Default vs Light White) ── */}
-      <div className="pt-2 space-y-2.5">
-        <div className="flex items-center justify-between">
-          <h3 className="font-bold text-base text-white">Appearance & Theme</h3>
-          <span className="text-xs text-[#8E8A82]">
-            {theme === 'light' ? 'Light Mode (White)' : 'Dark Mode (Black Default)'}
-          </span>
-        </div>
+      {/* ── How it works: what each part does, plus a way to replay the setup tour ── */}
+      <HowItWorks onReplayTour={replaySetupTour} />
 
-        <div className="grid grid-cols-2 gap-2.5">
+      {/* ── Appearance & Theme (Dark Black Default vs Light White) ── */}
+      <div className="space-y-3">
+        <h3 className="text-heading font-semibold text-fg">Appearance</h3>
+
+        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Theme">
           {/* Dark / Black Option (Default) */}
           <button
             type="button"
             onClick={() => setTheme('dark')}
-            className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
-              theme === 'dark'
-                ? 'bg-[#1F1E19] border-[#4A622F] shadow-md shadow-[#4A622F]/20'
-                : 'bg-[#171613] border-[#2B2925] opacity-60 hover:opacity-100'
+            role="radio"
+            aria-checked={theme === 'dark'}
+            className={`card min-h-[64px] p-3 text-left transition-colors cursor-pointer flex items-center gap-3 ${
+              theme === 'dark' ? 'border-primary' : 'hover:border-line-strong'
             }`}
           >
-            <div className="w-9 h-9 rounded-xl bg-black border border-[#333] flex items-center justify-center text-white shrink-0">
-              <Moon className="w-4 h-4 text-[#8EBA55]" />
+            <div className="w-10 h-10 rounded-lg bg-ink border border-line-strong flex items-center justify-center shrink-0">
+              <Moon aria-hidden="true" className="w-[18px] h-[18px] text-primary" />
             </div>
-            <div>
-              <span className="text-xs font-bold text-white block">Dark Mode</span>
-              <span className="text-[10px] text-[#8E8A82] block">Rich Black (Default)</span>
+            <div className="min-w-0">
+              <span className="font-brand text-sm font-semibold text-fg block">Dark</span>
+              <span className="text-xs text-sage block truncate">Brand black</span>
             </div>
           </button>
 
@@ -1712,54 +1816,54 @@ export function ProfileSection() {
           <button
             type="button"
             onClick={() => setTheme('light')}
-            className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
-              theme === 'light'
-                ? 'bg-[#F3F4F6] border-[#4A622F] shadow-md shadow-[#4A622F]/20'
-                : 'bg-[#171613] border-[#2B2925] opacity-60 hover:opacity-100'
+            role="radio"
+            aria-checked={theme === 'light'}
+            className={`card min-h-[64px] p-3 text-left transition-colors cursor-pointer flex items-center gap-3 ${
+              theme === 'light' ? 'border-primary' : 'hover:border-line-strong'
             }`}
           >
-            <div className="w-9 h-9 rounded-xl bg-white border border-[#E5E7EB] flex items-center justify-center text-[#1A1A1A] shrink-0">
-              <Sun className="w-4 h-4 text-[#E87A24]" />
+            <div className="w-10 h-10 rounded-lg bg-cream border border-line-strong flex items-center justify-center shrink-0">
+              <Sun aria-hidden="true" className="w-[18px] h-[18px] text-ink" />
             </div>
-            <div>
-              <span className="text-xs font-bold text-white block">Light Mode</span>
-              <span className="text-[10px] text-[#8E8A82] block">Crisp White</span>
+            <div className="min-w-0">
+              <span className="font-brand text-sm font-semibold text-fg block">Light</span>
+              <span className="text-xs text-sage block truncate">Brand white</span>
             </div>
           </button>
         </div>
       </div>
 
       {/* ── Support Section ── */}
-      <div className="pt-2">
-        <h3 className="font-bold text-base sm:text-lg text-white mb-3">Support</h3>
-        <div className="bg-[#1B1A17] rounded-2xl border border-[#282622] divide-y divide-[#282622] overflow-hidden">
+      <div className="space-y-3">
+        <h3 className="text-heading font-semibold text-fg">Support</h3>
+        <div className="card divide-y divide-line overflow-hidden">
           <button
             onClick={() => setShowPrivacyModal(true)}
-            className="w-full flex items-center justify-between px-4 sm:px-5 py-4 hover:bg-white/5 transition-colors cursor-pointer text-left"
+            className="w-full min-h-[52px] flex items-center justify-between gap-3 px-4 py-3 hover:bg-surface-raised transition-colors cursor-pointer text-left"
           >
             <div className="flex items-center gap-3">
-              <Shield className="w-4 h-4 text-[#8E8A82]" />
-              <span className="text-sm font-medium text-white">Privacy & Security</span>
+              <span className="w-8 h-8 shrink-0 rounded-lg bg-surface-raised flex items-center justify-center"><Shield aria-hidden="true" className="w-4 h-4 text-brand" /></span>
+              <span className="text-sm font-medium text-fg">Privacy & security</span>
             </div>
-            <ChevronRight className="w-4 h-4 text-[#7A7872]" />
+            <ChevronRight aria-hidden="true" className="w-4 h-4 text-sage" />
           </button>
           <button
             onClick={() => setShowHelpModal(true)}
-            className="w-full flex items-center justify-between px-4 sm:px-5 py-4 hover:bg-white/5 transition-colors cursor-pointer text-left"
+            className="w-full min-h-[52px] flex items-center justify-between gap-3 px-4 py-3 hover:bg-surface-raised transition-colors cursor-pointer text-left"
           >
             <div className="flex items-center gap-3">
-              <HelpCircle className="w-4 h-4 text-[#8E8A82]" />
-              <span className="text-sm font-medium text-white">Help & Support</span>
+              <span className="w-8 h-8 shrink-0 rounded-lg bg-surface-raised flex items-center justify-center"><HelpCircle aria-hidden="true" className="w-4 h-4 text-brand" /></span>
+              <span className="text-sm font-medium text-fg">Help & support</span>
             </div>
-            <ChevronRight className="w-4 h-4 text-[#7A7872]" />
+            <ChevronRight aria-hidden="true" className="w-4 h-4 text-sage" />
           </button>
           {!isGuestActive && (
             <button
               onClick={() => setShowSignOutConfirm(true)}
-              className="w-full flex items-center justify-between px-4 sm:px-5 py-4 hover:bg-red-500/10 transition-colors cursor-pointer text-left text-red-400 group"
+              className="w-full min-h-[52px] flex items-center justify-between gap-3 px-4 py-3 hover:bg-danger/10 transition-colors cursor-pointer text-left text-danger group"
             >
-              <span className="text-sm font-medium text-red-400 group-hover:text-red-300">Sign Out to Guest Mode</span>
-              <LogOut className="w-4 h-4 text-red-400 group-hover:text-red-300" />
+              <span className="text-sm font-medium text-danger">Sign out</span>
+              <LogOut aria-hidden="true" className="w-4 h-4 text-danger" />
             </button>
           )}
         </div>
@@ -1771,7 +1875,7 @@ export function ProfileSection() {
       {showProfilesModal && (
         <Modal title="Manage Profiles" onClose={() => setShowProfilesModal(false)}>
           <div className="space-y-3">
-            <p className="text-xs text-[#8E8A82]">
+            <p className="text-xs text-sage">
               Switch seamlessly between personal, freelance, family, or offline guest budgets:
             </p>
 
@@ -1785,32 +1889,32 @@ export function ProfileSection() {
                     onClick={() => handleSelectProfile(p)}
                     className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between ${
                       isActive
-                        ? 'bg-[#485F2C]/30 border-[#6B8A44] ring-1 ring-[#6B8A44]/50'
-                        : 'bg-[#12110E] border-[#282622] hover:border-[#3D3A34]'
+                        ? 'bg-primary-pressed/30 border-primary-pressed ring-1 ring-primary-pressed/50'
+                        : 'bg-canvas border-line hover:border-line-strong'
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       {/* Avatar initials with profile custom color */}
                       <div
-                        className="w-9 h-9 rounded-xl flex items-center justify-center text-white font-bold text-xs shrink-0 shadow-sm"
+                        className="w-9 h-9 rounded-xl flex items-center justify-center text-fg font-bold text-xs shrink-0 shadow-sm"
                         style={{ backgroundColor: p.color }}
                       >
                         {p.avatarInitials}
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <p className="text-sm font-semibold text-white truncate">{p.name}</p>
-                          <span className="text-[10px] font-bold uppercase px-1.5 py-0.2 rounded bg-white/10 text-white/90">
+                          <p className="text-sm font-semibold text-fg truncate">{p.name}</p>
+                          <span className="text-2xs font-bold uppercase px-1.5 py-0.5 rounded bg-fg/10 text-fg/90">
                             {p.type}
                           </span>
                         </div>
-                        <p className="text-2xs text-[#8E8A82] truncate mt-0.5">{p.email} • {p.balanceNote}</p>
+                        <p className="text-2xs text-sage truncate mt-0.5">{p.email} • {p.balanceNote}</p>
                       </div>
                     </div>
 
                     {/* Active check icon */}
                     {isActive ? (
-                      <div className="w-6 h-6 rounded-full bg-[#485F2C] text-[#C5E89B] flex items-center justify-center shrink-0">
+                      <div className="w-6 h-6 rounded-full bg-primary-pressed text-brand flex items-center justify-center shrink-0">
                         <Check className="w-3.5 h-3.5 stroke-[3]" />
                       </div>
                     ) : (
@@ -1819,7 +1923,7 @@ export function ProfileSection() {
                           e.stopPropagation();
                           handleSelectProfile(p);
                         }}
-                        className="text-2xs font-semibold px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-[#C5E89B] shrink-0"
+                        className="text-2xs font-semibold px-2.5 py-1 rounded-lg bg-fg/5 hover:bg-fg/10 text-brand shrink-0"
                       >
                         Switch
                       </button>
@@ -1830,14 +1934,14 @@ export function ProfileSection() {
             </div>
 
             {/* Bottom Actions */}
-            <div className="flex flex-col gap-2 pt-2 border-t border-[#282622]">
+            <div className="flex flex-col gap-2 pt-2 border-t border-line">
               <div className="flex gap-2">
                 <button
                   onClick={() => {
                     setShowProfilesModal(false);
                     setShowAddProfileModal(true);
                   }}
-                  className="flex-1 py-2.5 rounded-xl bg-[#485F2C] hover:bg-[#587437] text-white font-bold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="btn btn-primary flex-1"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Add Profile</span>
@@ -1850,7 +1954,7 @@ export function ProfileSection() {
                     setEditType(activeProfile.type);
                     setShowProfileEditModal(true);
                   }}
-                  className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="btn btn-outline"
                 >
                   <Pencil className="w-3.5 h-3.5" />
                   <span>Edit Current</span>
@@ -1861,7 +1965,7 @@ export function ProfileSection() {
                   setShowProfilesModal(false);
                   setShowAuthModal(true);
                 }}
-                className="w-full py-2.5 rounded-xl bg-[#201F1B] hover:bg-[#282622] border border-[#2D2B26] text-[#A2E060] font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm"
+                className="btn btn-outline w-full"
               >
                 <LogIn className="w-4 h-4" />
                 <span>Sign In to Cloud Account</span>
@@ -1876,34 +1980,34 @@ export function ProfileSection() {
         <Modal title="Create New Profile" onClose={() => setShowAddProfileModal(false)}>
           <form onSubmit={handleAddNewProfile} className="space-y-3">
             <div>
-              <label className="block text-2xs font-semibold text-[#888] uppercase mb-1">Profile Name</label>
+              <label className="field-label mb-1.5">Profile Name</label>
               <input
                 type="text"
                 required
                 value={newProfileName}
                 onChange={e => setNewProfileName(e.target.value)}
                 placeholder="e.g. Consulting Studio, Family Fund"
-                className="w-full bg-[#12110E] border border-[#282622] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#485F2C]"
+                className="field"
                 autoFocus
               />
             </div>
             <div>
-              <label className="block text-2xs font-semibold text-[#888] uppercase mb-1">Email / Label</label>
+              <label className="field-label mb-1.5">Email / Label</label>
               <input
                 type="email"
                 value={newProfileEmail}
                 onChange={e => setNewProfileEmail(e.target.value)}
                 placeholder="e.g. consulting@richingness.app"
-                className="w-full bg-[#12110E] border border-[#282622] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#485F2C]"
+                className="field"
               />
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-2xs font-semibold text-[#888] uppercase mb-1">Profile Type</label>
+                <label className="field-label mb-1.5">Profile Type</label>
                 <select
                   value={newProfileType}
                   onChange={e => setNewProfileType(e.target.value as UserProfileItem['type'])}
-                  className="w-full bg-[#12110E] border border-[#282622] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#485F2C]"
+                  className="field"
                 >
                   <option value="Personal">Personal</option>
                   <option value="Business">Business</option>
@@ -1912,11 +2016,11 @@ export function ProfileSection() {
                 </select>
               </div>
               <div>
-                <label className="block text-2xs font-semibold text-[#888] uppercase mb-1">Currency</label>
+                <label className="field-label mb-1.5">Currency</label>
                 <select
                   value={newProfileCurrency}
                   onChange={e => setNewProfileCurrency(e.target.value)}
-                  className="w-full bg-[#12110E] border border-[#282622] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#485F2C]"
+                  className="field"
                 >
                   <option value="INR (₹)">INR (₹)</option>
                   <option value="USD ($)">USD ($)</option>
@@ -1927,7 +2031,7 @@ export function ProfileSection() {
             </div>
             <button
               type="submit"
-              className="w-full py-2.5 rounded-xl bg-[#485F2C] hover:bg-[#587437] text-white font-bold text-sm transition-all cursor-pointer mt-2"
+              className="btn btn-primary w-full mt-2"
             >
               Save Profile
             </button>
@@ -1939,31 +2043,31 @@ export function ProfileSection() {
       {showTemplatesModal && (
         <Modal title="Budget Templates" onClose={() => setShowTemplatesModal(false)}>
           <div className="space-y-3">
-            <p className="text-xs text-[#8E8A82]">
+            <p className="text-xs text-sage">
               Choose a proven allocation framework for your cash flow:
             </p>
             <div className="space-y-2.5">
               {BUDGET_TEMPLATES.map(tmpl => (
                 <div
                   key={tmpl.id}
-                  className="p-3 bg-[#12110E] border border-[#282622] rounded-xl hover:border-[#485F2C] transition-all space-y-1.5"
+                  className="p-3 bg-canvas border border-line rounded-xl hover:border-primary-pressed transition-all space-y-1.5"
                 >
                   <div className="flex items-center justify-between">
                     <div>
-                      <h4 className="text-xs font-bold text-white">{tmpl.title}</h4>
-                      <p className="text-2xs text-[#8EBA55] font-semibold">{tmpl.category}</p>
+                      <h4 className="text-xs font-bold text-fg">{tmpl.title}</h4>
+                      <p className="text-2xs text-brand font-semibold">{tmpl.category}</p>
                     </div>
                     <button
                       onClick={() => handleApplyTemplate(tmpl)}
-                      className="px-2.5 py-1 rounded-lg bg-[#485F2C] hover:bg-[#587437] text-white font-bold text-2xs transition-all cursor-pointer"
+                      className="px-2.5 py-1 rounded-lg bg-primary-pressed hover:bg-primary-hover text-ink font-bold text-2xs transition-all cursor-pointer"
                     >
                       Apply
                     </button>
                   </div>
-                  <p className="text-2xs text-[#9E9C95] leading-relaxed">{tmpl.description}</p>
+                  <p className="text-2xs text-sage leading-relaxed">{tmpl.description}</p>
                   <div className="flex flex-wrap gap-1 pt-1">
                     {tmpl.allocations.map(al => (
-                      <span key={al} className="text-[9px] bg-white/5 border border-white/10 px-1.5 py-0.5 rounded text-white/80 font-medium">
+                      <span key={al} className="text-2xs bg-fg/5 border border-fg/10 px-1.5 py-0.5 rounded text-fg/80 font-medium">
                         {al}
                       </span>
                     ))}
@@ -1993,7 +2097,7 @@ export function ProfileSection() {
                   setAuthLoading(false);
                 }
               }}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#201F1B] hover:bg-[#282622] border border-[#35332C] hover:border-[#6B8F3C] text-white font-semibold text-xs transition-all flex items-center justify-center gap-2.5 cursor-pointer shadow-sm active:scale-98"
+              className="btn btn-outline w-full"
             >
               <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
                 <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
@@ -2005,18 +2109,18 @@ export function ProfileSection() {
             </button>
 
             <div className="relative flex py-0.5 items-center">
-              <div className="flex-grow border-t border-[#2B2925]"></div>
-              <span className="flex-shrink mx-3 text-[10px] text-[#6E6A62] uppercase tracking-wider font-semibold">or continue with email</span>
-              <div className="flex-grow border-t border-[#2B2925]"></div>
+              <div className="flex-grow border-t border-line"></div>
+              <span className="flex-shrink mx-3 text-2xs text-sage-dim uppercase tracking-wider font-semibold">or continue with email</span>
+              <div className="flex-grow border-t border-line"></div>
             </div>
 
             {/* Mode Switch Tabs */}
-            <div className="flex bg-[#12110E] p-1 rounded-xl border border-[#282622]">
+            <div className="flex bg-canvas p-1 rounded-xl border border-line">
               <button
                 type="button"
                 onClick={() => { setAuthMode('signin'); setAuthError(null); }}
                 className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all ${
-                  authMode === 'signin' ? 'bg-[#2A2924] text-white' : 'text-[#888]'
+                  authMode === 'signin' ? 'bg-line text-fg' : 'text-sage'
                 }`}
               >
                 Sign In
@@ -2025,7 +2129,7 @@ export function ProfileSection() {
                 type="button"
                 onClick={() => { setAuthMode('signup'); setAuthError(null); }}
                 className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all ${
-                  authMode === 'signup' ? 'bg-[#2A2924] text-white' : 'text-[#888]'
+                  authMode === 'signup' ? 'bg-line text-fg' : 'text-sage'
                 }`}
               >
                 Register
@@ -2033,7 +2137,7 @@ export function ProfileSection() {
             </div>
 
             {authError && (
-              <div className="p-2.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs">
+              <div className="p-2.5 rounded-lg bg-danger/10 border border-danger/20 text-danger text-xs">
                 {authError}
               </div>
             )}
@@ -2041,43 +2145,43 @@ export function ProfileSection() {
             <form onSubmit={handleAuthSubmit} className="space-y-3">
             {authMode === 'signup' && (
               <div>
-                <label className="block text-2xs font-semibold text-[#888] uppercase mb-1">Full Name</label>
+                <label className="field-label mb-1.5">Full Name</label>
                 <input
                   type="text"
                   required
                   value={authName}
                   onChange={e => setAuthName(e.target.value)}
                   placeholder="Your Name"
-                  className="w-full bg-[#12110E] border border-[#282622] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#485F2C]"
+                  className="field"
                 />
               </div>
             )}
             <div>
-              <label className="block text-2xs font-semibold text-[#888] uppercase mb-1">Email</label>
+              <label className="field-label mb-1.5">Email</label>
               <input
                 type="email"
                 required
                 value={authEmail}
                 onChange={e => setAuthEmail(e.target.value)}
                 placeholder="name@example.com"
-                className="w-full bg-[#12110E] border border-[#282622] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#485F2C]"
+                className="field"
               />
             </div>
             <div>
-              <label className="block text-2xs font-semibold text-[#888] uppercase mb-1">Password</label>
+              <label className="field-label mb-1.5">Password</label>
               <input
                 type="password"
                 required
                 value={authPassword}
                 onChange={e => setAuthPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full bg-[#12110E] border border-[#282622] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#485F2C]"
+                className="field"
               />
             </div>
             <button
               type="submit"
               disabled={authLoading}
-              className="w-full py-2.5 rounded-xl bg-[#485F2C] hover:bg-[#587437] text-white font-bold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer mt-2"
+              className="btn btn-primary w-full mt-2"
             >
               {authLoading && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>{authMode === 'signin' ? 'Sign In' : 'Create Account'}</span>
@@ -2092,30 +2196,30 @@ export function ProfileSection() {
         <Modal title="Edit Profile" onClose={() => setShowProfileEditModal(false)}>
           <form onSubmit={handleSaveProfile} className="space-y-3">
             <div>
-              <label className="block text-2xs font-semibold text-[#888] uppercase mb-1">Name</label>
+              <label className="field-label mb-1.5">Name</label>
               <input
                 type="text"
                 required
                 value={editName}
                 onChange={e => setEditName(e.target.value)}
-                className="w-full bg-[#12110E] border border-[#282622] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#485F2C]"
+                className="field"
               />
             </div>
             <div>
-              <label className="block text-2xs font-semibold text-[#888] uppercase mb-1">Email</label>
+              <label className="field-label mb-1.5">Email</label>
               <input
                 type="email"
                 value={editEmail}
                 onChange={e => setEditEmail(e.target.value)}
-                className="w-full bg-[#12110E] border border-[#282622] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#485F2C]"
+                className="field"
               />
             </div>
             <div>
-              <label className="block text-2xs font-semibold text-[#888] uppercase mb-1">Profile Type</label>
+              <label className="field-label mb-1.5">Profile Type</label>
               <select
                 value={editType}
                 onChange={e => setEditType(e.target.value as UserProfileItem['type'])}
-                className="w-full bg-[#12110E] border border-[#282622] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#485F2C]"
+                className="field"
               >
                 <option value="Personal">Personal</option>
                 <option value="Business">Business</option>
@@ -2126,7 +2230,7 @@ export function ProfileSection() {
             <div className="flex gap-2 pt-2">
               <button
                 type="submit"
-                className="flex-1 py-2.5 rounded-xl bg-[#485F2C] hover:bg-[#587437] text-white font-bold text-sm transition-all cursor-pointer"
+                className="btn btn-primary flex-1"
               >
                 Save Changes
               </button>
@@ -2136,7 +2240,7 @@ export function ProfileSection() {
                   setShowProfileEditModal(false);
                   setShowSignOutConfirm(true);
                 }}
-                className="px-4 py-2.5 rounded-xl bg-red-500/20 hover:bg-red-500/30 text-red-400 font-semibold text-sm transition-all cursor-pointer"
+                className="btn btn-danger"
               >
                 Sign Out
               </button>
@@ -2145,63 +2249,141 @@ export function ProfileSection() {
         </Modal>
       )}
 
-      {/* ── 6. Transfer Funds Modal ── */}
+      {/* ── Transfer Funds (Figma: Transfer funds → Transfer Summary) ── */}
       {showTransferModal && (
-        <Modal title="Transfer Funds" onClose={() => setShowTransferModal(false)}>
-          <form onSubmit={handleTransferSubmit} className="space-y-3">
-            <div>
-              <label className="block text-2xs font-semibold text-[#8E8A82] uppercase mb-1">From Account</label>
-              <select
-                value={transferFromId}
-                onChange={e => setTransferFromId(e.target.value)}
-                className="w-full bg-[#12110E] border border-[#2B2925] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#4A622F]"
-              >
-                {accountsList.map(acc => (
-                  <option key={acc.id} value={acc.id}>{acc.name} (₹{acc.amount.toLocaleString('en-IN')})</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-2xs font-semibold text-[#8E8A82] uppercase mb-1">To Account</label>
-              <select
-                value={transferToId}
-                onChange={e => setTransferToId(e.target.value)}
-                className="w-full bg-[#12110E] border border-[#2B2925] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#4A622F]"
-              >
-                {accountsList.map(acc => (
-                  <option key={acc.id} value={acc.id}>{acc.name} (₹{acc.amount.toLocaleString('en-IN')})</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-2xs font-semibold text-[#8E8A82] uppercase mb-1">Amount (₹)</label>
-              <input
-                type="number"
-                required
-                min="1"
-                step="any"
-                value={transferAmount}
-                onChange={e => setTransferAmount(e.target.value)}
-                placeholder="5000"
-                className="w-full bg-[#12110E] border border-[#2B2925] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#4A622F]"
-              />
-            </div>
-            <div>
-              <label className="block text-2xs font-semibold text-[#8E8A82] uppercase mb-1">Note / Purpose (Optional)</label>
-              <input
-                type="text"
-                value={transferPurpose}
-                onChange={e => setTransferPurpose(e.target.value)}
-                placeholder="Monthly savings or fund rebalance"
-                className="w-full bg-[#12110E] border border-[#2B2925] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#4A622F]"
-              />
-            </div>
-            <button
-              type="submit"
-              className="w-full py-2.5 rounded-xl bg-[#4A622F] hover:bg-[#587438] active:scale-95 text-white font-bold text-xs transition-all cursor-pointer mt-2 shadow-md border border-[#64853E]/40"
-            >
-              Complete Transfer
-            </button>
+        <Modal
+          title={transferStep === 'form' ? 'Transfer Funds' : 'Transfer Summary'}
+          onClose={() => { setShowTransferModal(false); setTransferStep('form'); }}
+        >
+          <form onSubmit={handleTransferSubmit} className="space-y-4">
+            {transferStep === 'form' ? (
+              <>
+                <p className="text-label text-sage -mt-1">Move money between your own accounts.</p>
+                <fieldset>
+                  <legend className="text-xs font-medium text-sage mb-2">From</legend>
+                  <div role="radiogroup" aria-label="From account" className="space-y-2">
+                    {accountsList.map(acc => {
+                      const selected = transferFromId === acc.id;
+                      return (
+                        <button
+                          key={acc.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          onClick={() => { setTransferFromId(acc.id); if (transferToId === acc.id) setTransferToId(accountsList.find(x => x.id !== acc.id)?.id || ''); }}
+                          className={`w-full min-h-[56px] flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-left transition-colors cursor-pointer ${
+                            selected ? 'border-primary bg-primary/10' : 'border-line bg-canvas hover:border-line-strong'
+                          }`}
+                        >
+                          <span className="min-w-0">
+                            <span className="block text-sm font-medium text-fg truncate">{acc.name}</span>
+                            <span className="block text-xs text-sage">Available ₹{acc.amount.toLocaleString('en-IN')}</span>
+                          </span>
+                          <span aria-hidden="true" className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${selected ? 'border-primary' : 'border-line-strong'}`}>
+                            {selected && <span className="w-2.5 h-2.5 rounded-full bg-primary" />}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+                <fieldset>
+                  <legend className="text-xs font-medium text-sage mb-2">To</legend>
+                  <div role="radiogroup" aria-label="To account" className="space-y-2">
+                    {accountsList.filter(acc => acc.id !== transferFromId).map(acc => {
+                      const selected = transferToId === acc.id;
+                      return (
+                        <button
+                          key={acc.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          onClick={() => setTransferToId(acc.id)}
+                          className={`w-full min-h-[56px] flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-left transition-colors cursor-pointer ${
+                            selected ? 'border-primary bg-primary/10' : 'border-line bg-canvas hover:border-line-strong'
+                          }`}
+                        >
+                          <span className="min-w-0">
+                            <span className="block text-sm font-medium text-fg truncate">{acc.name}</span>
+                            <span className="block text-xs text-sage">Available ₹{acc.amount.toLocaleString('en-IN')}</span>
+                          </span>
+                          <span aria-hidden="true" className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${selected ? 'border-primary' : 'border-line-strong'}`}>
+                            {selected && <span className="w-2.5 h-2.5 rounded-full bg-primary" />}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+                <div>
+                  <label htmlFor="transfer-amount" className="field-label mb-2">Amount</label>
+                  <div className="flex items-center gap-2 rounded-xl border border-line bg-canvas px-4 focus-within:border-primary">
+                    <span className="font-brand text-base text-sage">₹</span>
+                    <input
+                      id="transfer-amount"
+                      type="number"
+                      inputMode="decimal"
+                      min="1"
+                      step="any"
+                      required
+                      value={transferAmount}
+                      onChange={e => setTransferAmount(e.target.value)}
+                      placeholder="1,000"
+                      className="flex-1 min-h-[48px] bg-transparent font-brand text-base text-fg placeholder-sage-dim outline-none"
+                    />
+                  </div>
+                  {transferError && transferAmt > 0 && <p className="mt-1.5 text-xs text-alert">{transferError}</p>}
+                </div>
+                <div>
+                  <label htmlFor="transfer-note" className="field-label mb-2">Note (optional)</label>
+                  <input
+                    id="transfer-note"
+                    type="text"
+                    value={transferPurpose}
+                    onChange={e => setTransferPurpose(e.target.value)}
+                    placeholder="e.g. Move to savings"
+                    className="field"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={!!transferError || !(transferAmt > 0)}
+                  className="btn btn-primary w-full"
+                >
+                  {transferAmt > 0 ? `Transfer ₹${transferAmt.toLocaleString('en-IN')}` : 'Transfer'}
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="text-label text-sage -mt-1">Check before confirming. This moves money between your own accounts.</p>
+                <dl className="divide-y divide-line rounded-xl border border-line bg-canvas">
+                  {[
+                    ['From', transferFromAcc?.name],
+                    ['To', transferToAcc?.name],
+                    ['Amount', `₹${transferAmt.toLocaleString('en-IN')}`],
+                    ...(transferPurpose.trim() ? [['Note', transferPurpose.trim()]] : []),
+                  ].map(([k, v]) => (
+                    <div key={k} className="flex items-center justify-between px-4 py-3">
+                      <dt className="text-sm text-sage">{k}</dt>
+                      <dd className={`text-sm text-fg ${k === 'Amount' ? 'font-brand font-semibold' : 'font-medium'}`}>{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <button
+                  type="submit"
+                  className="btn btn-primary w-full"
+                >
+                  Confirm transfer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTransferStep('form')}
+                  className="btn btn-outline w-full"
+                >
+                  Back
+                </button>
+              </>
+            )}
           </form>
         </Modal>
       )}
@@ -2233,98 +2415,56 @@ export function ProfileSection() {
           }}
         >
           <form onSubmit={handleAddFundsSubmit} className="space-y-3.5">
-            <div className="bg-[#141B10] border border-[#27351F] rounded-xl p-3 text-xs text-[#C5E89B] space-y-1">
-              <p className="font-semibold text-white flex items-center gap-1.5">
-                <span>💰 Add Account Funds</span>
-              </p>
-              <p className="text-[11px] text-[#8EA083] leading-relaxed">
-                Deposit money into your account to allocate across your budget categories.
-              </p>
-            </div>
-
-            {/* Regular vs One-Time selector */}
-            <div>
-              <label className="block text-2xs font-semibold text-[#8E8A82] uppercase mb-1.5">Deposit Type</label>
-              <div className="grid grid-cols-2 gap-2 bg-[#141310] p-1 rounded-xl border border-[#2B2925]">
+            {/* One-Time vs Regular selector — pinned to the top of the popup so it never scrolls away */}
+            <div className="sticky -top-4 sm:-top-5 z-10 -mx-4 sm:-mx-5 -mt-4 sm:-mt-5 px-4 sm:px-5 pt-4 sm:pt-5 pb-3 bg-surface border-b border-line">
+              <label className="field-label mb-1.5">Deposit Type</label>
+              <div className="grid grid-cols-2 gap-2 bg-canvas p-1 rounded-xl border border-line">
+                <button
+                  type="button"
+                  onClick={() => setFundsDepositType('ONE_TIME')}
+                  className={`min-h-[40px] py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    fundsDepositType === 'ONE_TIME'
+                      ? 'bg-primary text-ink shadow-sm'
+                      : 'text-sage hover:text-fg'
+                  }`}
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>One-Time</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setFundsDepositType('REGULAR')}
-                  className={`py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  className={`min-h-[40px] py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                     fundsDepositType === 'REGULAR'
-                      ? 'bg-[#4A622F] text-white shadow-sm'
-                      : 'text-[#8E8A82] hover:text-white'
+                      ? 'bg-primary text-ink shadow-sm'
+                      : 'text-sage hover:text-fg'
                   }`}
                 >
                   <Repeat className="w-3.5 h-3.5" />
                   <span>Regular / Salary</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setFundsDepositType('ONE_TIME')}
-                  className={`py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                    fundsDepositType === 'ONE_TIME'
-                      ? 'bg-[#4A622F] text-white shadow-sm'
-                      : 'text-[#8E8A82] hover:text-white'
-                  }`}
-                >
-                  <Zap className="w-3.5 h-3.5" />
-                  <span>One-Time Deposit</span>
-                </button>
               </div>
-            </div>
-
-            {/* Allocation Method: Spread vs Default Category */}
-            <div>
-              <label className="block text-2xs font-semibold text-[#8E8A82] uppercase mb-1.5">Allocation Method</label>
-              <div className="grid grid-cols-2 gap-2 bg-[#141310] p-1 rounded-xl border border-[#2B2925]">
-                <button
-                  type="button"
-                  onClick={() => setFundsAllocationMode('SPREAD')}
-                  className={`py-2 px-2 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer text-center ${
-                    fundsAllocationMode === 'SPREAD'
-                      ? 'bg-[#4A622F] text-white shadow-sm font-bold'
-                      : 'text-[#8E8A82] hover:text-white'
-                  }`}
-                >
-                  <Layers className="w-3.5 h-3.5" />
-                  <span>Spread Categories</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFundsAllocationMode('DEFAULT')}
-                  className={`py-2 px-2 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer text-center ${
-                    fundsAllocationMode === 'DEFAULT'
-                      ? 'bg-[#E87A24] text-white shadow-sm font-bold'
-                      : 'text-[#8E8A82] hover:text-white'
-                  }`}
-                >
-                  <Wallet className="w-3.5 h-3.5" />
-                  <span>Default Category</span>
-                </button>
-              </div>
-              <p className="text-[10px] text-[#7E8D74] mt-1 pl-1">
-                {fundsAllocationMode === 'SPREAD'
-                  ? 'Distributes across categories according to your configured percentages.'
-                  : 'Single unspread default buffer category — funds stay intact without splitting.'}
+              <p className="mt-1.5 text-2xs text-sage">
+                {fundsDepositType === 'ONE_TIME' ? 'Money you have right now, added once.' : 'Income that repeats, like your salary.'}
               </p>
             </div>
 
             {/* Target Account */}
             <div>
-              <label className="block text-2xs font-semibold text-[#8E8A82] uppercase mb-1">Target Account</label>
+              <label className="field-label mb-1.5">Target Account</label>
               {accountsList.length <= 1 ? (
-                <div className="w-full bg-[#12110E] border border-[#2B2925] rounded-xl px-3 py-2.5 text-xs text-white font-medium flex items-center justify-between">
+                <div className="w-full bg-canvas border border-line rounded-xl px-3 py-2.5 text-xs text-fg font-medium flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <Wallet className="w-4 h-4 text-[#8EBA55]" />
+                    <Wallet className="w-4 h-4 text-brand" />
                     <span>{accounts[0]?.name || 'Primary Account'}</span>
                   </div>
-                  <span className="text-[#8EBA55] font-semibold">₹{(accountsList[0]?.amount || 0).toLocaleString('en-IN')}</span>
+                  <span className="text-brand font-semibold">₹{(accountsList[0]?.amount || 0).toLocaleString('en-IN')}</span>
                 </div>
               ) : (
                 <select
                   value={fundsAccountId}
                   onChange={e => setFundsAccountId(e.target.value)}
-                  className="w-full bg-[#12110E] border border-[#2B2925] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#4A622F]"
+                  className="field"
                 >
                   {accountsList.map(acc => (
                     <option key={acc.id} value={acc.id}>{acc.name} (₹{acc.amount.toLocaleString('en-IN')})</option>
@@ -2336,7 +2476,7 @@ export function ProfileSection() {
             {/* Amount Field: If ONE_TIME, clean direct amount; if REGULAR, Monthly vs CTC mode */}
             {fundsDepositType === 'ONE_TIME' ? (
               <div>
-                <label className="block text-2xs font-semibold text-[#8E8A82] uppercase mb-1">
+                <label className="field-label mb-1.5">
                   Deposit Amount (₹)
                 </label>
                 <input
@@ -2348,42 +2488,21 @@ export function ProfileSection() {
                   value={fundsAmount}
                   onChange={e => setFundsAmount(e.target.value)}
                   placeholder="e.g. 25000"
-                  className="w-full bg-[#12110E] border border-[#2B2925] rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-[#4A622F] font-bold"
+                  className="field"
                 />
-                <div className="mt-2 flex items-center gap-1.5 flex-wrap">
-                  <span className="text-[10px] text-[#8E8A82] font-semibold">Quick fill:</span>
-                  {[
-                    { label: '+ ₹5,000', val: '5000' },
-                    { label: '+ ₹10,000', val: '10000' },
-                    { label: '+ ₹25,000', val: '25000' }
-                  ].map(chip => (
-                    <button
-                      key={chip.val}
-                      type="button"
-                      onClick={() => setFundsAmount(chip.val)}
-                      className={`px-2.5 py-1 rounded-lg text-2xs font-semibold transition-all cursor-pointer border ${
-                        fundsAmount === chip.val
-                          ? 'bg-[#4A622F] text-white border-[#6B8A44]'
-                          : 'bg-[#1C1A16] text-[#A09C94] hover:text-white border-[#2E2C27]'
-                      }`}
-                    >
-                      {chip.label}
-                    </button>
-                  ))}
-                </div>
               </div>
             ) : (
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="text-2xs font-semibold text-[#8E8A82] uppercase">
+                  <label className="field-label mb-1.5">
                     {fundsAmountMode === 'CTC' ? 'Annual CTC / Package (₹)' : 'Monthly Deposit Amount (₹)'}
                   </label>
-                  <div className="flex items-center gap-1 bg-[#141310] p-0.5 rounded-lg border border-[#2B2925]">
+                  <div className="flex items-center gap-1 bg-canvas p-0.5 rounded-lg border border-line">
                     <button
                       type="button"
                       onClick={() => setFundsAmountMode('MONTHLY')}
-                      className={`px-2 py-0.5 text-[10px] font-bold rounded transition-all cursor-pointer ${
-                        fundsAmountMode === 'MONTHLY' ? 'bg-[#374923] text-[#A8E063]' : 'text-[#8E8A82] hover:text-white'
+                      className={`px-2 py-0.5 text-2xs font-bold rounded transition-all cursor-pointer ${
+                        fundsAmountMode === 'MONTHLY' ? 'bg-primary/20 text-brand' : 'text-sage hover:text-fg'
                       }`}
                     >
                       Monthly Base
@@ -2399,8 +2518,8 @@ export function ProfileSection() {
                           }
                         }
                       }}
-                      className={`px-2 py-0.5 text-[10px] font-bold rounded transition-all cursor-pointer ${
-                        fundsAmountMode === 'CTC' ? 'bg-[#374923] text-[#A8E063]' : 'text-[#8E8A82] hover:text-white'
+                      className={`px-2 py-0.5 text-2xs font-bold rounded transition-all cursor-pointer ${
+                        fundsAmountMode === 'CTC' ? 'bg-primary/20 text-brand' : 'text-sage hover:text-fg'
                       }`}
                     >
                       Annual CTC (÷ 12)
@@ -2428,10 +2547,10 @@ export function ProfileSection() {
                         }
                       }}
                       placeholder="e.g. 1200000 (12 LPA)"
-                      className="w-full bg-[#12110E] border border-[#2B2925] rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-[#4A622F] font-bold"
+                      className="field"
                     />
                     {parseFloat(fundsCtcInput) > 0 && (
-                      <p className="text-[11px] text-[#A8E063] font-medium pl-1">
+                      <p className="text-2xs text-brand font-medium pl-1">
                         ≈ ₹{Math.round(parseFloat(fundsCtcInput) / 12).toLocaleString('en-IN')} / month in-hand deposit
                       </p>
                     )}
@@ -2446,36 +2565,9 @@ export function ProfileSection() {
                     value={fundsAmount}
                     onChange={e => setFundsAmount(e.target.value)}
                     placeholder="e.g. 50000"
-                    className="w-full bg-[#12110E] border border-[#2B2925] rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-[#4A622F] font-bold"
+                    className="field"
                   />
                 )}
-                {/* Quick Salary Chips */}
-                <div className="mt-2 flex items-center gap-1.5 flex-wrap">
-                  <span className="text-[10px] text-[#8E8A82] font-semibold">Quick fill:</span>
-                  {[
-                    { label: '+ ₹25,000', val: '25000' },
-                    { label: '+ ₹50,000', val: '50000' },
-                    { label: '+ ₹1,00,000', val: '100000' }
-                  ].map(chip => (
-                    <button
-                      key={chip.val}
-                      type="button"
-                      onClick={() => {
-                        setFundsAmount(chip.val);
-                        if (fundsAmountMode === 'CTC') {
-                          setFundsCtcInput(String(Number(chip.val) * 12));
-                        }
-                      }}
-                      className={`px-2.5 py-1 rounded-lg text-2xs font-semibold transition-all cursor-pointer border ${
-                        fundsAmount === chip.val
-                          ? 'bg-[#4A622F] text-white border-[#6B8A44]'
-                          : 'bg-[#1C1A16] text-[#A09C94] hover:text-white border-[#2E2C27]'
-                      }`}
-                    >
-                      {chip.label}
-                    </button>
-                  ))}
-                </div>
               </div>
             )}
 
@@ -2484,11 +2576,11 @@ export function ProfileSection() {
               <>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-2xs font-semibold text-[#8E8A82] uppercase mb-1">Frequency</label>
+                    <label className="field-label mb-1.5">Frequency</label>
                     <select
                       value={fundsFrequency}
                       onChange={e => setFundsFrequency(e.target.value as 'MONTHLY' | 'BI_WEEKLY' | 'WEEKLY')}
-                      className="w-full bg-[#12110E] border border-[#2B2925] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#4A622F]"
+                      className="field"
                     >
                       <option value="MONTHLY">Monthly</option>
                       <option value="BI_WEEKLY">Bi-Weekly</option>
@@ -2496,7 +2588,7 @@ export function ProfileSection() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-2xs font-semibold text-[#8E8A82] uppercase mb-1">Payout Day</label>
+                    <label className="field-label mb-1.5">Payout Day</label>
                     <input
                       type="number"
                       min="1"
@@ -2504,7 +2596,7 @@ export function ProfileSection() {
                       value={fundsDayOfMonth}
                       onChange={e => setFundsDayOfMonth(e.target.value)}
                       placeholder="1"
-                      className="w-full bg-[#12110E] border border-[#2B2925] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#4A622F]"
+                      className="field"
                     />
                   </div>
                 </div>
@@ -2514,16 +2606,16 @@ export function ProfileSection() {
                     type="checkbox"
                     checked={fundsSaveAsRecurring}
                     onChange={e => setFundsSaveAsRecurring(e.target.checked)}
-                    className="accent-[#6B8F3C] w-4 h-4 rounded cursor-pointer"
+                    className="accent-primary-pressed w-4 h-4 rounded cursor-pointer"
                   />
-                  <span className="text-xs text-[#C5E89B]">Save as recurring stream in Cash Flow schedules</span>
+                  <span className="text-xs text-brand">Save as recurring stream in Cash Flow schedules</span>
                 </label>
               </>
             )}
 
             {/* Source / Note with Interactive Autocomplete & Suggestions */}
             <div className="relative">
-              <label className="block text-2xs font-semibold text-[#8E8A82] uppercase mb-1">Source / Note (Optional)</label>
+              <label className="field-label mb-1.5">Source / Note (Optional)</label>
               <input
                 type="text"
                 value={fundsNote}
@@ -2533,7 +2625,7 @@ export function ProfileSection() {
                   setFundsNoteFocused(true);
                 }}
                 placeholder="e.g. Monthly Salary, Freelance Deposit, Client Payment"
-                className="w-full bg-[#12110E] border border-[#2B2925] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#4A622F]"
+                className="field"
               />
 
               {/* Dynamic Typeahead Suggestions Dropdown */}
@@ -2544,8 +2636,8 @@ export function ProfileSection() {
                 );
                 if (matches.length === 0) return null;
                 return (
-                  <div className="absolute left-0 right-0 top-full mt-1 bg-[#1C1A16] border border-[#333027] rounded-xl shadow-2xl p-1.5 z-50 animate-in fade-in zoom-in-95 max-h-48 overflow-y-auto">
-                    <p className="text-[10px] font-semibold text-[#7E7A72] uppercase px-2 py-1">Matching Sources</p>
+                  <div className="absolute left-0 right-0 top-full mt-1 bg-surface border border-line rounded-xl shadow-2xl p-1.5 z-50 animate-scale-in max-h-48 overflow-y-auto">
+                    <p className="text-2xs font-semibold text-sage-dim uppercase px-2 py-1">Matching Sources</p>
                     {matches.map(s => (
                       <button
                         key={s.label}
@@ -2554,10 +2646,10 @@ export function ProfileSection() {
                           setFundsNote(s.label);
                           setFundsNoteFocused(false);
                         }}
-                        className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs text-white hover:bg-[#2A371F] hover:text-[#A8E063] transition-colors flex items-center justify-between cursor-pointer"
+                        className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs text-fg hover:bg-primary/15 hover:text-brand transition-colors flex items-center justify-between cursor-pointer"
                       >
                         <span>{s.label}</span>
-                        <span className="text-[10px] text-[#7E7A72]">Select</span>
+                        <span className="text-2xs text-sage-dim">Select</span>
                       </button>
                     ))}
                   </div>
@@ -2566,7 +2658,7 @@ export function ProfileSection() {
 
               {/* Quick Preset Pills */}
               <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                <span className="text-[10px] text-[#7E7A72]">Presets:</span>
+                <span className="text-2xs text-sage-dim">Presets:</span>
                 {POPULAR_INCOME_PILLS.map(pill => (
                   <button
                     key={pill}
@@ -2575,10 +2667,10 @@ export function ProfileSection() {
                       setFundsNote(pill);
                       setFundsNoteFocused(false);
                     }}
-                    className={`text-[11px] px-2 py-0.5 rounded-md border transition-all cursor-pointer ${
+                    className={`text-2xs px-2 py-0.5 rounded-md border transition-all cursor-pointer ${
                       fundsNote === pill
-                        ? 'bg-[#2B3B1D] text-[#A8E063] border-[#4A622F]'
-                        : 'bg-[#181714] text-[#8E8A82] border-[#2A2824] hover:border-[#444] hover:text-white'
+                        ? 'bg-primary/15 text-brand border-primary'
+                        : 'bg-surface text-sage border-surface-raised hover:border-line-strong hover:text-fg'
                     }`}
                   >
                     {pill}
@@ -2587,11 +2679,47 @@ export function ProfileSection() {
               </div>
             </div>
 
+            {/* Allocation Method: Spread vs Default Category */}
+            <div>
+              <label className="field-label mb-1.5">Allocation Method</label>
+              <div className="grid grid-cols-2 gap-2 bg-canvas p-1 rounded-xl border border-line">
+                <button
+                  type="button"
+                  onClick={() => setFundsAllocationMode('SPREAD')}
+                  className={`py-2 px-2 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer text-center ${
+                    fundsAllocationMode === 'SPREAD'
+                      ? 'bg-primary text-ink shadow-sm font-bold'
+                      : 'text-sage hover:text-fg'
+                  }`}
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  <span>Spread Categories</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFundsAllocationMode('DEFAULT')}
+                  className={`py-2 px-2 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer text-center ${
+                    fundsAllocationMode === 'DEFAULT'
+                      ? 'bg-primary text-ink shadow-sm font-bold'
+                      : 'text-sage hover:text-fg'
+                  }`}
+                >
+                  <Wallet className="w-3.5 h-3.5" />
+                  <span>Default Category</span>
+                </button>
+              </div>
+              <p className="text-2xs text-sage-dim mt-1 pl-1">
+                {fundsAllocationMode === 'SPREAD'
+                  ? 'Distributes across categories according to your configured percentages.'
+                  : 'Single unspread default buffer category — funds stay intact without splitting.'}
+              </p>
+            </div>
+
             <button
               type="submit"
               data-guide-target="funds-submit-btn"
               disabled={isSubmittingFunds}
-              className={`w-full py-3 rounded-xl bg-[#4A622F] hover:bg-[#587438] active:scale-95 text-white font-bold text-xs transition-all cursor-pointer mt-2 shadow-md border border-[#64853E]/40 ${
+              className={`btn btn-primary w-full mt-2 ${
                 isSubmittingFunds ? 'opacity-50 cursor-not-allowed' : ''
               }`}
             >
@@ -2606,7 +2734,6 @@ export function ProfileSection() {
         <Modal
           title="Add New Account"
           onClose={() => {
-            if (typeof document !== 'undefined' && document.body.hasAttribute('data-guide-step')) return;
             if (newAccountName.trim() !== '') {
               setUnsavedWarning({
                 isOpen: true,
@@ -2640,7 +2767,7 @@ export function ProfileSection() {
           >
             {/* Account Name */}
             <div>
-              <label className="block text-2xs font-semibold text-[#8E8A82] uppercase mb-1.5 tracking-wider">
+              <label className="field-label mb-1.5">
                 Account Name
               </label>
               <input
@@ -2651,97 +2778,26 @@ export function ProfileSection() {
                 value={newAccountName}
                 onChange={e => setNewAccountName(e.target.value)}
                 placeholder="e.g. HDFC Checking, Cash Wallet, Savings…"
-                className="w-full bg-[#12110E] border border-[#2B2925] focus:border-[#4A622F] rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none transition-all"
+                className="field"
               />
             </div>
 
-            {/* Currency Selection Pills (Original Design) */}
+            {/* Currency Dropdown (INR, USD, BTC) */}
             <div>
-              <label className="block text-2xs font-semibold text-[#8E8A82] uppercase mb-1.5 tracking-wider">
+              <label className="field-label mb-1.5">
                 Currency
               </label>
-              <div className="flex flex-wrap gap-2">
-                {POPULAR_CURRENCIES.map(c => {
-                  const isSelected = newAccountCurrency === c.code;
-                  return (
-                    <button
-                      key={c.code}
-                      type="button"
-                      data-guide-target={c.code === 'INR' ? 'currency-inr-btn' : undefined}
-                      onClick={() => {
-                        setNewAccountCurrency(c.code);
-                        if (typeof window !== 'undefined') {
-                          window.dispatchEvent(new CustomEvent('guide:currency-selected', { detail: c.code }));
-                        }
-                      }}
-                      className={`px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border relative ${
-                        isSelected
-                          ? 'bg-[#4A622F] text-white border-[#6B8A44] shadow-md shadow-[#4A622F]/30'
-                          : 'bg-[#141310] text-[#A09C94] hover:text-white border-[#2B2925] hover:border-[#4A622F]'
-                      }`}
-                    >
-                      <span>{c.label}</span>
-                    </button>
-                  );
-                })}
-
-                {/* + More Button */}
-                <button
-                  type="button"
-                  onClick={() => setShowMoreCurrencies(!showMoreCurrencies)}
-                  className={`px-2.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border flex items-center gap-1 ${
-                    showMoreCurrencies
-                      ? 'bg-[#2B2925] text-white border-[#4A622F]'
-                      : 'bg-[#141310] text-[#8E8A82] hover:text-white border-[#2B2925]'
-                  }`}
-                  title="More currencies"
-                >
-                  <Plus className={`w-3.5 h-3.5 transition-transform ${showMoreCurrencies ? 'rotate-45' : ''}`} />
-                  <span>{showMoreCurrencies ? 'Less' : 'More'}</span>
-                </button>
-              </div>
-
-              {/* Expanded More Currencies Grid */}
-              {showMoreCurrencies && (
-                <div className="p-2.5 mt-2 rounded-xl bg-[#141310] border border-[#2B2925] grid grid-cols-3 gap-1.5 animate-fade-in">
-                  {MORE_CURRENCIES.map(c => (
-                    <button
-                      key={c.code}
-                      type="button"
-                      onClick={() => {
-                        setNewAccountCurrency(c.code);
-                        setShowMoreCurrencies(false);
-                        if (typeof window !== 'undefined') {
-                          window.dispatchEvent(new CustomEvent('guide:currency-selected', { detail: c.code }));
-                        }
-                      }}
-                      className={`py-1.5 px-2 rounded-lg text-xs font-medium text-center transition-all cursor-pointer border ${
-                        newAccountCurrency === c.code
-                          ? 'bg-[#4A622F] text-white border-[#6B8A44]'
-                          : 'bg-[#1C1A16] text-[#A09C94] hover:text-white border-[#2E2C27]'
-                      }`}
-                    >
-                      {c.label}
-                    </button>
-                  ))}
-                </div>
-              )}
+              <CurrencySelect value={newAccountCurrency} onChange={setNewAccountCurrency} />
             </div>
 
             {/* Actions: Cancel & Create Account */}
             <div className="pt-2 flex gap-2">
               <button
                 type="button"
-                disabled={typeof document !== 'undefined' && document.body.hasAttribute('data-guide-step')}
                 onClick={() => {
-                  if (typeof document !== 'undefined' && document.body.hasAttribute('data-guide-step')) return;
                   setShowAddAccountModal(false);
                 }}
-                className={`flex-1 py-2.5 rounded-xl border font-semibold text-xs transition-all ${
-                  typeof document !== 'undefined' && document.body.hasAttribute('data-guide-step')
-                    ? 'bg-[#171613] border-[#22201C] text-[#555] cursor-not-allowed pointer-events-none'
-                    : 'bg-[#201F1B] hover:bg-[#2B2924] border-[#2E2C27] text-[#888] hover:text-white cursor-pointer'
-                }`}
+                className="btn btn-outline flex-1"
               >
                 Cancel
               </button>
@@ -2749,10 +2805,10 @@ export function ProfileSection() {
                 type="submit"
                 data-guide-target="account-submit-btn"
                 disabled={!newAccountName.trim()}
-                className={`flex-1 py-3 rounded-xl font-bold text-xs transition-all shadow-md cursor-pointer flex items-center justify-center gap-1.5 ${
+                className={`flex-1 py-3 rounded-lg font-bold text-xs transition-all shadow-md cursor-pointer flex items-center justify-center gap-1.5 ${
                   newAccountName.trim()
-                    ? 'bg-[#4A622F] hover:bg-[#587437] text-white shadow-[#4A622F]/30'
-                    : 'bg-[#201F1B] text-[#666] border border-[#2E2C27] cursor-not-allowed opacity-60'
+                    ? 'bg-primary hover:bg-primary-hover text-ink shadow-primary/30'
+                    : 'bg-surface text-sage-dim border border-line cursor-not-allowed opacity-60'
                 }`}
               >
                 Create Account
@@ -2789,7 +2845,7 @@ export function ProfileSection() {
         >
           <div className="space-y-4">
             <div>
-              <label className="block text-2xs font-semibold text-[#8E8A82] uppercase mb-1">
+              <label className="field-label mb-1.5">
                 Account Name
               </label>
               <div className="flex gap-2">
@@ -2798,7 +2854,7 @@ export function ProfileSection() {
                   value={editingAccountName}
                   onChange={e => setEditingAccountName(e.target.value)}
                   placeholder="Account name"
-                  className="flex-1 bg-[#12110E] border border-[#2B2925] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#4A622F]"
+                  className="field flex-1"
                 />
                 <button
                   type="button"
@@ -2808,15 +2864,15 @@ export function ProfileSection() {
                       showToast('Account name updated!');
                     }
                   }}
-                  className="px-3.5 py-2 rounded-xl bg-[#242621] hover:bg-[#2F322B] border border-[#3E4A30] text-[#DCE8C8] hover:text-white text-xs font-bold transition-all cursor-pointer"
+                  className="btn btn-outline btn-sm"
                 >
                   Save
                 </button>
               </div>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-[#171613] border border-[#2B2925] space-y-2.5">
-              <span className="text-[11px] font-semibold text-[#8E8A82] uppercase tracking-wider block">
+            <div className="p-3.5 rounded-xl bg-surface border border-line space-y-2.5">
+              <span className="text-2xs font-semibold text-sage uppercase tracking-wider block">
                 Manage Funds & Envelopes
               </span>
               <div className="grid grid-cols-1 gap-2">
@@ -2827,7 +2883,7 @@ export function ProfileSection() {
                     setFundsAccountId(editingAccountId);
                     setShowAddFundsModal(true);
                   }}
-                  className="w-full py-2.5 px-3.5 rounded-xl bg-[#4A622F] hover:bg-[#587437] text-white text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer"
+                  className="btn btn-primary w-full"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Add Funds / Deposit to this Account</span>
@@ -2838,9 +2894,9 @@ export function ProfileSection() {
                     setShowEditAccountModal(false);
                     setSubView('account-categories');
                   }}
-                  className="w-full py-2.5 px-3.5 rounded-xl bg-[#201F1B] hover:bg-[#2B2924] border border-[#2E2C27] text-[#DCE8C8] hover:text-white text-xs font-medium transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  className="btn btn-outline w-full"
                 >
-                  <Layers className="w-4 h-4 text-[#8EBA55]" />
+                  <Layers className="w-4 h-4 text-brand" />
                   <span>Configure Category Allocation Rules</span>
                 </button>
               </div>
@@ -2850,7 +2906,7 @@ export function ProfileSection() {
               <button
                 type="button"
                 onClick={() => setShowEditAccountModal(false)}
-                className="py-2.5 px-4 rounded-xl bg-[#201F1B] hover:bg-[#2B2924] border border-[#2E2C27] text-[#888] hover:text-white text-xs font-semibold transition-all cursor-pointer"
+                className="btn btn-outline"
               >
                 Close
               </button>
@@ -2865,7 +2921,7 @@ export function ProfileSection() {
                   }
                   setShowDeleteAccountConfirm(editingAccountId);
                 }}
-                className="text-[11px] font-semibold text-[#B34040] hover:text-[#E05252] transition-colors flex items-center gap-1.5 p-2 rounded-lg hover:bg-[#2B1717] cursor-pointer"
+                className="text-2xs font-semibold text-danger hover:text-danger transition-colors flex items-center gap-1.5 p-2 rounded-lg hover:bg-danger/15 cursor-pointer"
                 title="Delete this account"
               >
                 <Trash2 className="w-3.5 h-3.5" />
@@ -2883,13 +2939,13 @@ export function ProfileSection() {
           onClose={() => setShowDeleteAccountConfirm(null)}
         >
           <div className="space-y-4">
-            <div className="bg-[#2B1717] border border-[#592626] rounded-xl p-3.5 flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-[#E05252] shrink-0 mt-0.5" />
+            <div className="bg-danger/15 border border-danger/30 rounded-xl p-3.5 flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-danger shrink-0 mt-0.5" />
               <div className="space-y-1">
-                <h4 className="font-bold text-xs text-white">
+                <h4 className="font-bold text-xs text-fg">
                   Warning: Delete &ldquo;{accounts.find(a => a.id === showDeleteAccountConfirm)?.name}&rdquo;?
                 </h4>
-                <p className="text-[11px] text-[#D8A3A3] leading-relaxed">
+                <p className="text-2xs text-danger leading-relaxed">
                   This account will be permanently removed from your active accounts list. Envelopes for this account will be archived. Historical transaction records will be retained.
                 </p>
               </div>
@@ -2899,7 +2955,7 @@ export function ProfileSection() {
               <button
                 type="button"
                 onClick={() => setShowDeleteAccountConfirm(null)}
-                className="flex-1 py-2.5 rounded-xl bg-[#242621] hover:bg-[#2F322B] text-xs font-semibold text-white cursor-pointer"
+                className="btn btn-outline flex-1"
               >
                 Cancel
               </button>
@@ -2919,7 +2975,7 @@ export function ProfileSection() {
                     }
                   }
                 }}
-                className="flex-1 py-2.5 rounded-xl bg-[#9E2A2B] hover:bg-[#B33939] text-xs font-bold text-white shadow-md transition-all cursor-pointer"
+                className="btn btn-danger flex-1"
               >
                 Yes, Delete Account
               </button>
@@ -2935,7 +2991,7 @@ export function ProfileSection() {
           onClose={() => setShowAccountOptionsModal(false)}
         >
           <div className="space-y-3">
-            <p className="text-xs text-[#8E8A82]">
+            <p className="text-xs text-sage">
               Select an action to manage your account, deposit funds, or configure envelope allocations:
             </p>
 
@@ -2946,16 +3002,16 @@ export function ProfileSection() {
                 setFundsAccountId(selectedAccountId || accounts[0]?.id || '');
                 setShowAddFundsModal(true);
               }}
-              className="w-full p-3 rounded-xl bg-[#171613] hover:bg-[#22211C] border border-[#2E2C27] hover:border-[#4A622F] text-left transition-all cursor-pointer group flex items-center gap-3"
+              className="w-full p-3 rounded-xl bg-surface hover:bg-line border border-line hover:border-primary text-left transition-all cursor-pointer group flex items-center gap-3"
             >
-              <div className="w-9 h-9 rounded-lg bg-[#4A622F]/20 text-[#8EBA55] flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-lg bg-primary/20 text-brand flex items-center justify-center shrink-0">
                 <Plus className="w-5 h-5" />
               </div>
               <div>
-                <span className="font-semibold text-xs text-white group-hover:text-[#DCE8C8] block">
+                <span className="font-semibold text-xs text-fg group-hover:text-fg block">
                   Add Funds / Deposit
                 </span>
-                <span className="text-[10px] text-[#888] block">
+                <span className="text-2xs text-sage block">
                   Deposit salary, side income, or one-time funds with automatic envelope allocation
                 </span>
               </div>
@@ -2967,16 +3023,16 @@ export function ProfileSection() {
                 setShowAccountOptionsModal(false);
                 setShowAddAccountModal(true);
               }}
-              className="w-full p-3 rounded-xl bg-[#171613] hover:bg-[#22211C] border border-[#2E2C27] hover:border-[#4A622F] text-left transition-all cursor-pointer group flex items-center gap-3"
+              className="w-full p-3 rounded-xl bg-surface hover:bg-line border border-line hover:border-primary text-left transition-all cursor-pointer group flex items-center gap-3"
             >
-              <div className="w-9 h-9 rounded-lg bg-[#242621] text-[#DCE8C8] flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-lg bg-surface-raised text-fg flex items-center justify-center shrink-0">
                 <Wallet className="w-5 h-5" />
               </div>
               <div>
-                <span className="font-semibold text-xs text-white group-hover:text-[#DCE8C8] block">
+                <span className="font-semibold text-xs text-fg group-hover:text-fg block">
                   Add New Account
                 </span>
-                <span className="text-[10px] text-[#888] block">
+                <span className="text-2xs text-sage block">
                   Connect another bank checking, savings, or cash wallet account
                 </span>
               </div>
@@ -2992,16 +3048,16 @@ export function ProfileSection() {
                   setEditingAccountName(acc.name);
                   setShowEditAccountModal(true);
                 }}
-                className="w-full p-3 rounded-xl bg-[#171613] hover:bg-[#22211C] border border-[#2E2C27] hover:border-[#4A622F] text-left transition-all cursor-pointer group flex items-center gap-3"
+                className="w-full p-3 rounded-xl bg-surface hover:bg-line border border-line hover:border-primary text-left transition-all cursor-pointer group flex items-center gap-3"
               >
-                <div className="w-9 h-9 rounded-lg bg-[#242621] text-[#C5E89B] flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-lg bg-surface-raised text-brand flex items-center justify-center shrink-0">
                   <Pencil className="w-4 h-4" />
                 </div>
                 <div>
-                  <span className="font-semibold text-xs text-white group-hover:text-[#DCE8C8] block">
+                  <span className="font-semibold text-xs text-fg group-hover:text-fg block">
                     Edit Account Details
                   </span>
-                  <span className="text-[10px] text-[#888] block">
+                  <span className="text-2xs text-sage block">
                     Rename account or manage account settings
                   </span>
                 </div>
@@ -3014,16 +3070,16 @@ export function ProfileSection() {
                 setShowAccountOptionsModal(false);
                 setSubView('account-categories');
               }}
-              className="w-full p-3 rounded-xl bg-[#171613] hover:bg-[#22211C] border border-[#2E2C27] hover:border-[#4A622F] text-left transition-all cursor-pointer group flex items-center gap-3"
+              className="w-full p-3 rounded-xl bg-surface hover:bg-line border border-line hover:border-primary text-left transition-all cursor-pointer group flex items-center gap-3"
             >
-              <div className="w-9 h-9 rounded-lg bg-[#242621] text-[#E8C47A] flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-lg bg-surface-raised text-alert flex items-center justify-center shrink-0">
                 <Layers className="w-5 h-5" />
               </div>
               <div>
-                <span className="font-semibold text-xs text-white group-hover:text-[#DCE8C8] block">
+                <span className="font-semibold text-xs text-fg group-hover:text-fg block">
                   Category Allocation Rules
                 </span>
-                <span className="text-[10px] text-[#888] block">
+                <span className="text-2xs text-sage block">
                   Customize percentage splits (Needs 50%, Wants 30%, Savings 20%)
                 </span>
               </div>
@@ -3037,20 +3093,20 @@ export function ProfileSection() {
         <Modal title="Add Income Stream" onClose={() => setShowAddIncomeModal(false)}>
           <form onSubmit={handleCreateIncomeSource} className="space-y-3.5">
             <div>
-              <label className="block text-2xs font-semibold text-[#8E8A82] uppercase mb-1">Stream Name</label>
+              <label className="field-label mb-1.5">Stream Name</label>
               <input
                 type="text"
                 required
                 value={newIncName}
                 onChange={e => setNewIncName(e.target.value)}
                 placeholder="e.g. Full-time Salary, Rental Income"
-                className="w-full bg-[#12110E] border border-[#2B2925] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#4A622F]"
+                className="field"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-2xs font-semibold text-[#8E8A82] uppercase mb-1">Expected Amount (₹)</label>
+                <label className="field-label mb-1.5">Expected Amount (₹)</label>
                 <input
                   type="number"
                   required
@@ -3059,16 +3115,16 @@ export function ProfileSection() {
                   value={newIncAmount}
                   onChange={e => setNewIncAmount(e.target.value)}
                   placeholder="50000"
-                  className="w-full bg-[#12110E] border border-[#2B2925] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#4A622F]"
+                  className="field"
                 />
               </div>
 
               <div>
-                <label className="block text-2xs font-semibold text-[#8E8A82] uppercase mb-1">Frequency</label>
+                <label className="field-label mb-1.5">Frequency</label>
                 <select
                   value={newIncFrequency}
                   onChange={e => setNewIncFrequency(e.target.value as IncomeSource['frequency'])}
-                  className="w-full bg-[#12110E] border border-[#2B2925] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#4A622F]"
+                  className="field"
                 >
                   <option value="MONTHLY">Monthly</option>
                   <option value="BI_WEEKLY">Bi-Weekly</option>
@@ -3080,7 +3136,7 @@ export function ProfileSection() {
 
             {newIncFrequency === 'MONTHLY' && (
               <div>
-                <label className="block text-2xs font-semibold text-[#8E8A82] uppercase mb-1">Day of Month</label>
+                <label className="field-label mb-1.5">Day of Month</label>
                 <input
                   type="number"
                   min="1"
@@ -3088,17 +3144,17 @@ export function ProfileSection() {
                   value={newIncDay}
                   onChange={e => setNewIncDay(e.target.value)}
                   placeholder="1"
-                  className="w-full bg-[#12110E] border border-[#2B2925] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#4A622F]"
+                  className="field"
                 />
               </div>
             )}
 
             <div>
-              <label className="block text-2xs font-semibold text-[#8E8A82] uppercase mb-1">Target Account</label>
+              <label className="field-label mb-1.5">Target Account</label>
               <select
                 value={newIncTargetAccount}
                 onChange={e => setNewIncTargetAccount(e.target.value)}
-                className="w-full bg-[#12110E] border border-[#2B2925] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#4A622F]"
+                className="field"
               >
                 <option value="GLOBAL">All Accounts (Global Default)</option>
                 {accountsList.map(acc => (
@@ -3108,11 +3164,11 @@ export function ProfileSection() {
             </div>
 
             <div>
-              <label className="block text-2xs font-semibold text-[#8E8A82] uppercase mb-1">Allocation Mode</label>
+              <label className="field-label mb-1.5">Allocation Mode</label>
               <select
                 value={newIncAllocationMode}
                 onChange={e => setNewIncAllocationMode(e.target.value as IncomeSource['allocationMode'])}
-                className="w-full bg-[#12110E] border border-[#2B2925] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#4A622F]"
+                className="field"
               >
                 <option value="SPREAD">Auto-Spread across Categories (50/30/20)</option>
                 <option value="DIRECT_CATEGORY">Route to Specific Category</option>
@@ -3121,11 +3177,11 @@ export function ProfileSection() {
 
             {newIncAllocationMode === 'DIRECT_CATEGORY' && (
               <div>
-                <label className="block text-2xs font-semibold text-[#8E8A82] uppercase mb-1">Target Category</label>
+                <label className="field-label mb-1.5">Target Category</label>
                 <select
                   value={newIncTargetCategory}
                   onChange={e => setNewIncTargetCategory(e.target.value)}
-                  className="w-full bg-[#12110E] border border-[#2B2925] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#4A622F]"
+                  className="field"
                 >
                   {categoriesList.map(cat => (
                     <option key={cat.id} value={cat.id}>{cat.name}</option>
@@ -3136,7 +3192,7 @@ export function ProfileSection() {
 
             <button
               type="submit"
-              className="w-full py-2.5 rounded-xl bg-[#4A622F] hover:bg-[#587438] active:scale-95 text-white font-bold text-xs transition-all cursor-pointer mt-2 shadow-md border border-[#64853E]/40"
+              className="btn btn-primary w-full mt-2"
             >
               Create Income Stream
             </button>
@@ -3149,20 +3205,20 @@ export function ProfileSection() {
         <Modal title="Schedule Recurring Spend / EMI" onClose={() => setShowAddSpendModal(false)}>
           <form onSubmit={handleCreateScheduledSpend} className="space-y-3.5">
             <div>
-              <label className="block text-2xs font-semibold text-[#8E8A82] uppercase mb-1">Bill / EMI Name</label>
+              <label className="field-label mb-1.5">Bill / EMI Name</label>
               <input
                 type="text"
                 required
                 value={newSpendName}
                 onChange={e => setNewSpendName(e.target.value)}
                 placeholder="e.g. Home Loan EMI, Netflix, Rent"
-                className="w-full bg-[#12110E] border border-[#2B2925] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#4A622F]"
+                className="field"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-2xs font-semibold text-[#8E8A82] uppercase mb-1">Amount (₹)</label>
+                <label className="field-label mb-1.5">Amount (₹)</label>
                 <input
                   type="number"
                   required
@@ -3171,12 +3227,12 @@ export function ProfileSection() {
                   value={newSpendAmount}
                   onChange={e => setNewSpendAmount(e.target.value)}
                   placeholder="15000"
-                  className="w-full bg-[#12110E] border border-[#2B2925] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#4A622F]"
+                  className="field"
                 />
               </div>
 
               <div>
-                <label className="block text-2xs font-semibold text-[#8E8A82] uppercase mb-1">Due Day of Month</label>
+                <label className="field-label mb-1.5">Due Day of Month</label>
                 <input
                   type="number"
                   min="1"
@@ -3184,17 +3240,17 @@ export function ProfileSection() {
                   value={newSpendDueDay}
                   onChange={e => setNewSpendDueDay(e.target.value)}
                   placeholder="5"
-                  className="w-full bg-[#12110E] border border-[#2B2925] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#4A622F]"
+                  className="field"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-2xs font-semibold text-[#8E8A82] uppercase mb-1">Frequency</label>
+              <label className="field-label mb-1.5">Frequency</label>
               <select
                 value={newSpendFrequency}
                 onChange={e => setNewSpendFrequency(e.target.value as ScheduledSpend['frequency'])}
-                className="w-full bg-[#12110E] border border-[#2B2925] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#4A622F]"
+                className="field"
               >
                 <option value="MONTHLY">Monthly</option>
                 <option value="QUARTERLY">Quarterly</option>
@@ -3204,11 +3260,11 @@ export function ProfileSection() {
             </div>
 
             <div>
-              <label className="block text-2xs font-semibold text-[#8E8A82] uppercase mb-1">Deduct from Account</label>
+              <label className="field-label mb-1.5">Deduct from Account</label>
               <select
                 value={newSpendAccount}
                 onChange={e => setNewSpendAccount(e.target.value)}
-                className="w-full bg-[#12110E] border border-[#2B2925] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#4A622F]"
+                className="field"
               >
                 {accountsList.map(acc => (
                   <option key={acc.id} value={acc.id}>{acc.name} (₹{acc.amount.toLocaleString('en-IN')})</option>
@@ -3217,21 +3273,21 @@ export function ProfileSection() {
             </div>
 
             <div>
-              <label className="block text-2xs font-semibold text-[#8E8A82] uppercase mb-1">Envelope Category</label>
+              <label className="field-label mb-1.5">Envelope Category</label>
               <select
                 value={newSpendCategory}
                 onChange={e => setNewSpendCategory(e.target.value)}
-                className="w-full bg-[#12110E] border border-[#2B2925] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#4A622F]"
+                className="field"
               >
                 {categoriesList.map(cat => (
-                  <option key={cat.id} value={cat.id}>📂 {cat.name}</option>
+                  <option key={cat.id} value={cat.id}>{cat.name}</option>
                 ))}
               </select>
             </div>
 
             <button
               type="submit"
-              className="w-full py-2.5 rounded-xl bg-[#E87A24] hover:bg-[#F38936] text-[#141310] font-bold text-xs transition-all cursor-pointer mt-2 shadow-md"
+              className="btn btn-primary w-full mt-2"
             >
               Schedule Spend / EMI
             </button>
@@ -3244,18 +3300,18 @@ export function ProfileSection() {
         <Modal title="Create New Goal" onClose={() => setShowAddGoalModal(false)}>
           <form onSubmit={handleAddGoalSubmit} className="space-y-3">
             <div>
-              <label className="block text-2xs font-semibold text-[#888] uppercase mb-1">Goal Name</label>
+              <label className="field-label mb-1.5">Goal Name</label>
               <input
                 type="text"
                 required
                 value={goalName}
                 onChange={e => setGoalName(e.target.value)}
                 placeholder="e.g. Europe Trip or New Laptop"
-                className="w-full bg-[#12110E] border border-[#282622] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#485F2C]"
+                className="field"
               />
             </div>
             <div>
-              <label className="block text-2xs font-semibold text-[#888] uppercase mb-1">Target Amount (₹)</label>
+              <label className="field-label mb-1.5">Target Amount (₹)</label>
               <input
                 type="number"
                 required
@@ -3263,33 +3319,33 @@ export function ProfileSection() {
                 value={goalTargetAmount}
                 onChange={e => setGoalTargetAmount(e.target.value)}
                 placeholder="e.g. 50000"
-                className="w-full bg-[#12110E] border border-[#282622] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#485F2C]"
+                className="field"
               />
             </div>
             <div>
-              <label className="block text-2xs font-semibold text-[#888] uppercase mb-1">Initial Saved Amount (₹)</label>
+              <label className="field-label mb-1.5">Initial Saved Amount (₹)</label>
               <input
                 type="number"
                 min="0"
                 value={goalCurrentAmount}
                 onChange={e => setGoalCurrentAmount(e.target.value)}
                 placeholder="0"
-                className="w-full bg-[#12110E] border border-[#282622] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#485F2C]"
+                className="field"
               />
             </div>
             <div>
-              <label className="block text-2xs font-semibold text-[#888] uppercase mb-1">Target Date</label>
+              <label className="field-label mb-1.5">Target Date</label>
               <input
                 type="text"
                 value={goalTargetMonth}
                 onChange={e => setGoalTargetMonth(e.target.value)}
                 placeholder="e.g. December 2027"
-                className="w-full bg-[#12110E] border border-[#282622] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#485F2C]"
+                className="field"
               />
             </div>
             <button
               type="submit"
-              className="w-full py-2.5 rounded-xl bg-[#485F2C] hover:bg-[#587437] text-white font-bold text-sm transition-all cursor-pointer mt-2"
+              className="btn btn-primary w-full mt-2"
             >
               Add Goal
             </button>
@@ -3300,14 +3356,14 @@ export function ProfileSection() {
       {/* ── 8. Privacy & Security Modal ── */}
       {showPrivacyModal && (
         <Modal title="Privacy & Security" onClose={() => setShowPrivacyModal(false)}>
-          <div className="space-y-3 text-xs text-[#AAA]">
-            <div className="p-3 bg-[#12110E] border border-[#282622] rounded-xl">
-              <p className="font-semibold text-white mb-1">Encrypted Secure Storage</p>
+          <div className="space-y-3 text-xs text-sage">
+            <div className="p-3 bg-canvas border border-line rounded-xl">
+              <p className="font-semibold text-fg mb-1">Encrypted Secure Storage</p>
               <p>Your financial records are encrypted with bank-grade privacy. Sign in anytime to sync securely across all your devices.</p>
             </div>
-            <div className="flex items-center justify-between p-3 bg-[#12110E] border border-[#282622] rounded-xl">
+            <div className="flex items-center justify-between p-3 bg-canvas border border-line rounded-xl">
               <div>
-                <p className="font-semibold text-white">Cloud Sync Status</p>
+                <p className="font-semibold text-fg">Cloud Sync Status</p>
                 <p className="text-2xs capitalize">{syncStatus}</p>
               </div>
               <button
@@ -3315,14 +3371,14 @@ export function ProfileSection() {
                   await triggerSyncPass();
                   showToast('Sync pass executed');
                 }}
-                className="px-3 py-1.5 rounded-lg bg-[#485F2C] text-white font-semibold text-2xs hover:bg-[#587437] cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-primary-pressed text-ink font-semibold text-2xs hover:bg-primary-hover cursor-pointer"
               >
                 Sync Now
               </button>
             </div>
             {/* Deep Privacy & Reset Controls */}
-            <div className="pt-2 border-t border-[#282622] space-y-2">
-              <p className="font-semibold text-white text-xs">Reset & Data Controls</p>
+            <div className="pt-2 border-t border-line space-y-2">
+              <p className="font-semibold text-fg text-xs">Reset & Data Controls</p>
               <div className="space-y-1.5">
                 <button
                   type="button"
@@ -3330,9 +3386,9 @@ export function ProfileSection() {
                     setShowPrivacyModal(false);
                     setConfirmResetType('MONTHLY_EXPENSES');
                   }}
-                  className="w-full py-2 px-3 rounded-lg bg-[#24211D] hover:bg-[#2F2A23] border border-[#3A3326] text-[#E5A93C] text-xs font-semibold flex items-center justify-between cursor-pointer transition-all"
+                  className="w-full py-2 px-3 rounded-lg bg-line hover:bg-line border border-line text-alert text-xs font-semibold flex items-center justify-between cursor-pointer transition-all"
                 >
-                  <span>Reset Monthly Spends (Restore 100% Envelopes)</span>
+                  <span>Clear this month's spends</span>
                   <RotateCcw className="w-3.5 h-3.5" />
                 </button>
                 <button
@@ -3341,7 +3397,7 @@ export function ProfileSection() {
                     setShowPrivacyModal(false);
                     setConfirmResetType('ACCOUNTS');
                   }}
-                  className="w-full py-2 px-3 rounded-lg bg-[#24211D] hover:bg-[#2F2A23] border border-[#3A3326] text-[#E5A93C] text-xs font-semibold flex items-center justify-between cursor-pointer transition-all"
+                  className="w-full py-2 px-3 rounded-lg bg-line hover:bg-line border border-line text-alert text-xs font-semibold flex items-center justify-between cursor-pointer transition-all"
                 >
                   <span>Reset Account Balances to Zero</span>
                   <RotateCcw className="w-3.5 h-3.5" />
@@ -3352,7 +3408,7 @@ export function ProfileSection() {
                     setShowPrivacyModal(false);
                     setConfirmResetType('ALL_DATA');
                   }}
-                  className="w-full py-2 px-3 rounded-lg bg-[#2B1717] hover:bg-[#3B1F1F] border border-[#522929] text-[#F05A5A] text-xs font-semibold flex items-center justify-between cursor-pointer transition-all"
+                  className="w-full py-2 px-3 rounded-lg bg-danger/15 hover:bg-danger/15 border border-danger/30 text-danger text-xs font-semibold flex items-center justify-between cursor-pointer transition-all"
                 >
                   <span>Factory Reset (Wipe All Data)</span>
                   <Trash2 className="w-3.5 h-3.5" />
@@ -3363,7 +3419,7 @@ export function ProfileSection() {
             <div className="flex gap-2 pt-1">
               <button
                 onClick={handleExportBackup}
-                className="flex-1 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                className="btn btn-outline flex-1"
               >
                 <Download className="w-4 h-4" />
                 <span>Export JSON</span>
@@ -3378,7 +3434,7 @@ export function ProfileSection() {
         <Modal
           title={
             confirmResetType === 'MONTHLY_EXPENSES'
-              ? 'Reset Monthly Spends?'
+              ? "Clear this month's spends?"
               : confirmResetType === 'ACCOUNTS'
               ? 'Reset Account Balances?'
               : 'Factory Reset All Data?'
@@ -3386,11 +3442,11 @@ export function ProfileSection() {
           onClose={() => setConfirmResetType(null)}
         >
           <div className="space-y-4">
-            <div className="bg-[#241F14] border border-[#4D3F20] rounded-xl p-3 text-xs text-[#E5A93C]">
-              <p className="font-semibold text-white">⚠️ Please confirm this action</p>
-              <p className="text-[11px] text-[#C4B79D] mt-1 leading-relaxed">
+            <div className="bg-surface-raised border border-accent/30 rounded-xl p-3 text-xs text-alert">
+              <p className="font-semibold text-fg">⚠️ Please confirm this action</p>
+              <p className="text-2xs text-sage mt-1 leading-relaxed">
                 {confirmResetType === 'MONTHLY_EXPENSES'
-                  ? 'This will clear all expense transactions for the active user. Your account allocations and category percentages will remain intact, with available envelope funds restored to 100%.'
+                  ? "This removes this month's spends and category borrowing. Earlier months, your money in and your categories stay as they are."
                   : confirmResetType === 'ACCOUNTS'
                   ? 'This will wipe all ledger records and reset all account balances back to ₹0.'
                   : 'This will permanently wipe all local database records, custom categories, goals, income schedules, and reset the app back to initial defaults.'}
@@ -3401,7 +3457,7 @@ export function ProfileSection() {
               <button
                 type="button"
                 onClick={() => setConfirmResetType(null)}
-                className="flex-1 py-2.5 rounded-xl bg-[#211F1B] border border-[#2F2C25] text-[#8E8A82] hover:text-white font-semibold text-xs transition-all cursor-pointer"
+                className="btn btn-outline flex-1"
               >
                 Cancel
               </button>
@@ -3413,12 +3469,15 @@ export function ProfileSection() {
                   try {
                     if (confirmResetType === 'MONTHLY_EXPENSES') {
                       await resetMonthlyExpenses();
-                      showToast('Monthly spends reset! Category envelopes restored to 100%.');
+                      showToast("This month's spends cleared.");
                     } else if (confirmResetType === 'ACCOUNTS') {
                       await resetAccountLedger();
+                      // The store cleared the saved Default amounts; clear this screen's copy too so it can't write them back.
+                      setUnallocatedByAccount({});
                       showToast('Account balances reset to zero.');
                     } else if (confirmResetType === 'ALL_DATA') {
                       await resetAllData();
+                      setUnallocatedByAccount({});
                       showToast('All local data wiped. Factory defaults restored.');
                     }
                   } catch {
@@ -3428,7 +3487,7 @@ export function ProfileSection() {
                     setConfirmResetType(null);
                   }
                 }}
-                className="flex-1 py-2.5 rounded-xl bg-[#E5484D] hover:bg-[#F2555A] text-white font-bold text-xs transition-all cursor-pointer shadow-md"
+                className="btn btn-danger flex-1"
               >
                 {isResetting ? 'Resetting…' : 'Confirm Reset'}
               </button>
@@ -3440,20 +3499,20 @@ export function ProfileSection() {
       {/* ── 9. Help & Support Modal ── */}
       {showHelpModal && (
         <Modal title="Help & Support" onClose={() => setShowHelpModal(false)}>
-          <div className="space-y-3 text-xs text-[#AAA]">
-            <div className="p-3 bg-[#12110E] border border-[#282622] rounded-xl space-y-1">
-              <p className="font-semibold text-white">About Richingness</p>
+          <div className="space-y-3 text-xs text-sage">
+            <div className="p-3 bg-canvas border border-line rounded-xl space-y-1">
+              <p className="font-semibold text-fg">About Richingness</p>
               <p>Richingness is a zero-based financial operating system designed to give every Rupee a purpose.</p>
-              <p className="text-2xs text-[#777] pt-1">Version 1.0.0 • Richingness Finance</p>
+              <p className="text-2xs text-sage-dim pt-1">Version 1.0.0 • Richingness Finance</p>
             </div>
-            <div className="p-3 bg-[#12110E] border border-[#282622] rounded-xl space-y-1.5">
-              <p className="font-semibold text-white">Common Questions</p>
-              <p><strong className="text-white">Do I need an account?</strong> You can start tracking your finances right away without signing in, or create an account to back up and sync across devices.</p>
-              <p><strong className="text-white">Can I switch profiles?</strong> Yes! Tap the top profile card anytime to switch between Personal, Business, Family, or Guest profiles.</p>
+            <div className="p-3 bg-canvas border border-line rounded-xl space-y-1.5">
+              <p className="font-semibold text-fg">Common Questions</p>
+              <p><strong className="text-fg">Do I need an account?</strong> You can start tracking your finances right away without signing in, or create an account to back up and sync across devices.</p>
+              <p><strong className="text-fg">Can I switch profiles?</strong> Yes! Tap the top profile card anytime to switch between Personal, Business, Family, or Guest profiles.</p>
             </div>
             <button
               onClick={() => setShowHelpModal(false)}
-              className="w-full py-2.5 rounded-xl bg-[#485F2C] text-white font-bold text-xs hover:bg-[#587437] transition-all cursor-pointer"
+              className="btn btn-primary w-full"
             >
               Got it
             </button>
@@ -3464,13 +3523,13 @@ export function ProfileSection() {
       {/* ── 10. Sign Out Confirmation ── */}
       {showSignOutConfirm && (
         <Modal title="Sign Out?" onClose={() => setShowSignOutConfirm(false)}>
-          <p className="text-xs text-[#AAA]">
+          <p className="text-xs text-sage">
             You will be signed out of your account. Your records will remain securely accessible.
           </p>
           <div className="flex gap-2 pt-2">
             <button
               onClick={() => setShowSignOutConfirm(false)}
-              className="flex-1 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-xs cursor-pointer"
+              className="btn btn-outline flex-1"
             >
               Cancel
             </button>
@@ -3481,7 +3540,7 @@ export function ProfileSection() {
                 setShowProfileEditModal(false);
                 showToast('Signed out to Guest profile.');
               }}
-              className="flex-1 py-2.5 rounded-xl bg-red-500 hover:bg-red-600 text-white font-bold text-xs cursor-pointer"
+              className="btn btn-danger flex-1"
             >
               Confirm Sign Out
             </button>
@@ -3496,13 +3555,13 @@ export function ProfileSection() {
           onClose={() => setUnsavedWarning(null)}
         >
           <div className="space-y-4">
-            <div className="bg-[#241B12] border border-[#523B1C] rounded-xl p-3.5 flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-[#F2811D] shrink-0 mt-0.5" />
+            <div className="bg-accent/15 border border-accent/30 rounded-xl p-3.5 flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-alert shrink-0 mt-0.5" />
               <div className="space-y-1">
-                <h4 className="font-bold text-xs text-white">
+                <h4 className="font-bold text-xs text-fg">
                   {unsavedWarning.title || 'Unsaved Changes'}
                 </h4>
-                <p className="text-[11px] text-[#DEBF99] leading-relaxed">
+                <p className="text-2xs text-alert leading-relaxed">
                   {unsavedWarning.message || 'You have entered changes that have not been saved yet. If you leave now, your input will be discarded.'}
                 </p>
               </div>
@@ -3512,14 +3571,14 @@ export function ProfileSection() {
               <button
                 type="button"
                 onClick={() => setUnsavedWarning(null)}
-                className="flex-1 py-2.5 rounded-xl bg-[#242621] hover:bg-[#2F322B] text-xs font-semibold text-white cursor-pointer"
+                className="btn btn-outline flex-1"
               >
                 Keep Editing
               </button>
               <button
                 type="button"
                 onClick={unsavedWarning.onDiscard}
-                className="flex-1 py-2.5 rounded-xl bg-[#F2811D] hover:bg-[#FF8E2E] text-xs font-bold text-black shadow-md transition-all cursor-pointer"
+                className="btn btn-primary flex-1"
               >
                 Discard Changes
               </button>
@@ -3533,7 +3592,7 @@ export function ProfileSection() {
         <Modal title="Rename Profile" onClose={() => setShowRenameModal(false)}>
           <div className="space-y-4">
             <div>
-              <label className="text-2xs font-semibold uppercase tracking-wider text-[#999] mb-1.5 block">
+              <label className="field-label mb-1.5">
                 Profile Name
               </label>
               <input
@@ -3541,7 +3600,7 @@ export function ProfileSection() {
                 value={renameInput}
                 onChange={e => setRenameInput(e.target.value)}
                 placeholder="e.g. Personal Budget"
-                className="w-full bg-[#12110E] border border-[#282622] rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-[#485F2C]"
+                className="field"
                 autoFocus
                 onKeyDown={e => {
                   if (e.key === 'Enter') {
@@ -3560,7 +3619,7 @@ export function ProfileSection() {
               <button
                 type="button"
                 onClick={() => setShowRenameModal(false)}
-                className="flex-1 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-xs cursor-pointer"
+                className="btn btn-outline flex-1"
               >
                 Cancel
               </button>
@@ -3575,7 +3634,7 @@ export function ProfileSection() {
                   setShowRenameModal(false);
                   showToast('Profile name updated!');
                 }}
-                className="flex-1 py-2.5 rounded-xl bg-[#485F2C] hover:bg-[#587437] text-white font-bold text-xs cursor-pointer shadow-md"
+                className="btn btn-primary flex-1"
               >
                 Save
               </button>
@@ -3589,20 +3648,20 @@ export function ProfileSection() {
         <Modal title={`Edit Income · ${editingIncome.name}`} onClose={() => setShowEditIncomeModal(false)}>
           <form onSubmit={handleUpdateIncomeSource} className="space-y-4">
             <div>
-              <label className="text-2xs font-semibold uppercase tracking-wider text-[#999] mb-1 block">
+              <label className="field-label mb-1.5">
                 Income Source Name
               </label>
               <input
                 type="text"
                 value={editIncName}
                 onChange={e => setEditIncName(e.target.value)}
-                className="w-full bg-[#12110E] border border-[#282622] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#485F2C]"
+                className="field"
                 required
               />
             </div>
 
             <div>
-              <label className="text-2xs font-semibold uppercase tracking-wider text-[#999] mb-1 block">
+              <label className="field-label mb-1.5">
                 Amount (₹)
               </label>
               <input
@@ -3610,24 +3669,24 @@ export function ProfileSection() {
                 step="0.01"
                 value={editIncAmount}
                 onChange={e => setEditIncAmount(e.target.value)}
-                className="w-full bg-[#12110E] border border-[#282622] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#485F2C]"
+                className="field"
                 required
               />
             </div>
 
             {/* Regular vs One-Time */}
             <div>
-              <label className="text-2xs font-semibold uppercase tracking-wider text-[#999] mb-1.5 block">
+              <label className="field-label mb-1.5">
                 Frequency
               </label>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => setEditIncIsRegular(true)}
-                  className={`py-2 px-3 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                  className={`py-2 px-3 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
                     editIncIsRegular
-                      ? 'bg-[#485F2C] text-white border-[#587437]'
-                      : 'bg-[#181714] text-[#888] border-[#282622] hover:text-white'
+                      ? 'bg-primary-pressed text-ink border-primary-hover'
+                      : 'bg-surface text-sage border-line hover:text-fg'
                   }`}
                 >
                   Regular (Monthly)
@@ -3635,10 +3694,10 @@ export function ProfileSection() {
                 <button
                   type="button"
                   onClick={() => setEditIncIsRegular(false)}
-                  className={`py-2 px-3 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                  className={`py-2 px-3 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
                     !editIncIsRegular
-                      ? 'bg-[#485F2C] text-white border-[#587437]'
-                      : 'bg-[#181714] text-[#888] border-[#282622] hover:text-white'
+                      ? 'bg-primary-pressed text-ink border-primary-hover'
+                      : 'bg-surface text-sage border-line hover:text-fg'
                   }`}
                 >
                   One-Time
@@ -3648,7 +3707,7 @@ export function ProfileSection() {
 
             {editIncIsRegular && (
               <div>
-                <label className="text-2xs font-semibold uppercase tracking-wider text-[#999] mb-1 block">
+                <label className="field-label mb-1.5">
                   Day of Month (1 - 31)
                 </label>
                 <input
@@ -3657,24 +3716,24 @@ export function ProfileSection() {
                   max="31"
                   value={editIncDay}
                   onChange={e => setEditIncDay(e.target.value)}
-                  className="w-full bg-[#12110E] border border-[#282622] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#485F2C]"
+                  className="field"
                 />
               </div>
             )}
 
             {/* Destination Mode: Spread Envelopes vs General Funds */}
             <div>
-              <label className="text-2xs font-semibold uppercase tracking-wider text-[#999] mb-1.5 block">
+              <label className="field-label mb-1.5">
                 Category Allocation Mode
               </label>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => setEditIncAllocationMode('SPREAD')}
-                  className={`py-2 px-2.5 rounded-xl text-xs font-semibold border text-center transition-all cursor-pointer ${
+                  className={`py-2 px-2.5 rounded-lg text-xs font-semibold border text-center transition-all cursor-pointer ${
                     editIncAllocationMode === 'SPREAD'
-                      ? 'bg-[#485F2C] text-white border-[#587437]'
-                      : 'bg-[#181714] text-[#888] border-[#282622] hover:text-white'
+                      ? 'bg-primary-pressed text-ink border-primary-hover'
+                      : 'bg-surface text-sage border-line hover:text-fg'
                   }`}
                 >
                   Spread (50/30/20)
@@ -3682,16 +3741,16 @@ export function ProfileSection() {
                 <button
                   type="button"
                   onClick={() => setEditIncAllocationMode('DIRECT_CATEGORY')}
-                  className={`py-2 px-2.5 rounded-xl text-xs font-semibold border text-center transition-all cursor-pointer ${
+                  className={`py-2 px-2.5 rounded-lg text-xs font-semibold border text-center transition-all cursor-pointer ${
                     editIncAllocationMode === 'DIRECT_CATEGORY'
-                      ? 'bg-[#485F2C] text-white border-[#587437]'
-                      : 'bg-[#181714] text-[#888] border-[#282622] hover:text-white'
+                      ? 'bg-primary-pressed text-ink border-primary-hover'
+                      : 'bg-surface text-sage border-line hover:text-fg'
                   }`}
                 >
                   General Funds
                 </button>
               </div>
-              <p className="text-[11px] text-[#777] mt-1.5">
+              <p className="text-2xs text-sage-dim mt-1.5">
                 {editIncAllocationMode === 'SPREAD'
                   ? 'Allocates across Needs, Wants, and Savings according to category percentages.'
                   : 'Deposits into General Funds as a flexible reserve pool.'}
@@ -3700,13 +3759,13 @@ export function ProfileSection() {
 
             {/* Target Account */}
             <div>
-              <label className="text-2xs font-semibold uppercase tracking-wider text-[#999] mb-1 block">
+              <label className="field-label mb-1.5">
                 Target Account
               </label>
               <select
                 value={editIncTargetAccount}
                 onChange={e => setEditIncTargetAccount(e.target.value)}
-                className="w-full bg-[#12110E] border border-[#282622] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#485F2C]"
+                className="field"
               >
                 <option value="GLOBAL">Primary / Default Account</option>
                 {accounts.map(acc => (
@@ -3718,7 +3777,7 @@ export function ProfileSection() {
             </div>
 
             {/* Quick Actions: Deposit Now, Save, Delete */}
-            <div className="pt-2 border-t border-[#282622] space-y-2">
+            <div className="pt-2 border-t border-line space-y-2">
               <button
                 type="button"
                 onClick={() => {
@@ -3726,7 +3785,7 @@ export function ProfileSection() {
                   setShowEditIncomeModal(false);
                   showToast(`Deposited ₹${editingIncome.amount.toLocaleString()} into account!`);
                 }}
-                className="w-full py-2.5 rounded-xl bg-[#242A1D] hover:bg-[#303B23] border border-[#485F2C] text-[#C5E89B] font-bold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                className="btn btn-outline w-full"
               >
                 <ArrowDownLeft className="w-3.5 h-3.5" />
                 Deposit Now (Instant Credit)
@@ -3740,7 +3799,7 @@ export function ProfileSection() {
                     setShowEditIncomeModal(false);
                     showToast(`Deleted income stream "${editingIncome.name}"`);
                   }}
-                  className="px-3 py-2.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-300 font-semibold text-xs cursor-pointer flex items-center justify-center gap-1 transition-all"
+                  className="btn btn-danger"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   Delete
@@ -3748,13 +3807,13 @@ export function ProfileSection() {
                 <button
                   type="button"
                   onClick={() => setShowEditIncomeModal(false)}
-                  className="flex-1 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-xs cursor-pointer"
+                  className="btn btn-outline flex-1"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2.5 rounded-xl bg-[#485F2C] hover:bg-[#587437] text-white font-bold text-xs cursor-pointer shadow-md"
+                  className="btn btn-primary flex-1"
                 >
                   Save Changes
                 </button>

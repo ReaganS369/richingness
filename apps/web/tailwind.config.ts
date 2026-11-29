@@ -11,43 +11,43 @@ const config: Config = {
     extend: {
       colors: {
         // ── Base surfaces (Figma Dark Palette) ──────────────────────────
-        bg:            '#11100E',
-        bgDeep:        '#0E0D0B',
-        surface:       '#161512',
-        surfaceRaised: '#1D1B17',
-        surfaceOverlay:'#24221D',
-        surfaceHover:  '#292721',
+        bg:            '#11150F',
+        bgDeep:        '#11150F',
+        surface:       '#171C14',
+        surfaceRaised: '#171C14',
+        surfaceOverlay:'#1E2419',
+        surfaceHover:  '#1E2419',
 
         // ── Borders ──────────────────────────────────────────────────────
-        border:        '#2B2923',
-        borderSubtle:  '#211F1A',
-        borderFocus:   '#4A622F',
-        borderHover:   '#3D3A31',
+        border:        '#2A2F25',
+        borderSubtle:  '#171C14',
+        borderFocus:   '#A3C559',
+        borderHover:   '#3A4130',
 
         // ── Primary / Brand (Figma Olive Green) ───────────────────────────
-        primary:       '#4A622F',
-        primaryLight:  '#5B783A',
-        primaryDark:   '#394C24',
-        primaryGlow:   'rgba(74,98,47,0.25)',
-        primaryFaint:  'rgba(74,98,47,0.08)',
+        primary:       '#A3C559',
+        primaryLight:  '#B4D077',
+        primaryDark:   '#8FAF4C',
+        primaryGlow:   'rgba(163,197,89,0.25)',
+        primaryFaint:  'rgba(163,197,89,0.08)',
 
         // ── Semantic ──────────────────────────────────────────────────────
-        success:       '#729B36',
-        successLight:  '#A8E063',
-        successMuted:  'rgba(168,224,99,0.12)',
+        success:       '#A3C559',
+        successLight:  '#A3C559',
+        successMuted:  'rgba(163,197,89,0.12)',
         warning:       '#D97706',
         warningMuted:  'rgba(217,119,6,0.12)',
         danger:        '#DC2626',
         dangerMuted:   'rgba(220,38,38,0.12)',
-        info:          '#4A622F',
-        infoMuted:     'rgba(74,98,47,0.12)',
+        info:          '#A3C559',
+        infoMuted:     'rgba(163,197,89,0.12)',
 
         // ── Text ──────────────────────────────────────────────────────────
-        textPrimary:   '#FFFFFF',
-        textSecondary: '#A5A198',
-        textMuted:     '#7A766E',
-        textInverse:   '#0E0D0B',
-        textAccent:    '#A8E063',
+        textPrimary:   '#EEF3E3',
+        textSecondary: '#9CA88A',
+        textMuted:     '#848F75',
+        textInverse:   '#11150F',
+        textAccent:    '#A3C559',
 
         // ── Accent palette (Linear/Arc inspired) ──────────────────────────
         violet:  '#8B5CF6',
@@ -59,9 +59,9 @@ const config: Config = {
       },
 
       fontFamily: {
-        display: ['Outfit', 'sans-serif'],
+        display: ['var(--font-display)', 'sans-serif'],
         body:    ['Inter', 'sans-serif'],
-        mono:    ['JetBrains Mono', 'monospace'],
+        mono:    ['var(--font-brand)', 'sans-serif'],
       },
 
       fontSize: {
