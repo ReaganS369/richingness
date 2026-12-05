@@ -1,36 +1,35 @@
-# High-Level Roadmap
+# Roadmap
 
-## Phase 0: Foundation (Current Phase)
-- Monorepo structure initialization (Turborepo + pnpm workspaces).
-- Shared package skeletons setup.
-- Core design system values and colors established.
-- Identity, Events, Sync, Database interfaces.
-- Core linter/formatter/husky configurations.
+## Shipped (December 2026)
 
-## Phase 1: Core Domain Engines
-- Implementation of the `@repo/module-budget` (Allocation, Recovery optimization, Rollovers).
-- Implementation of the `@repo/module-finance` (Net Worth, Portfolio CAGR, Bills tracking).
-- Core unit test coverage (100% targeting code formulas).
+- Web app = mobile experience: three tabs (History · Home · Settings), Money setup list, deep links (`?tab=`).
+- Onboarding: Welcome (landing content) → Path → Sign in (email OTP / Google) → Verify → 4-step spotlight tour → Setup 4 · Alerts.
+- Spend from categories, add income, transfers, budget templates (5, server-managed), goals, reports.
+- Smart Recovery with repayable borrows (automatic / flexible / manual) or one-off moves; Borrowed & repayments screen.
+- Bills, EMIs, subscriptions with due dates and Pay early; income rules with automatic paycheck split.
+- History with filters, search, month comparison and append-only reversals.
+- Home alert strip (overspent, 90% used, bill due, repayment due).
+- Cloud sync for every record type, guest → cloud upgrade, sync status with retry.
+- Admin console: overview metrics, users, templates & defaults, announcements & flags, audit log, support.
+- PWA (installable, offline shell), privacy policy, terms, self-service export and account deletion, anonymous analytics, optional error monitoring.
 
-## Phase 2: Web Interface & Local Sync
-- Setup Next.js 15 Web Application.
-- Design responsive layouts.
-- Integrate PGlite WASM databases.
-- Setup ElectricSQL synchronization layer.
+## Next
 
-## Phase 3: Mobile Applications & Offline Engine
-- Setup Expo SDK 52 workspace.
-- Setup PowerSync schemas and sync pipelines.
-- Integrate OP-SQLite secure storage with SQLCipher.
-- Port cross-platform UI components.
+- **Cleared vs pending** on accounts: a `cleared` flag on ledger rows plus a reconcile flow (wireframe *Accounts*).
+- **Dedicated Envelope (category detail) screen**: left / spent of limit / days to go, Spend · Move · Edit limit · Borrow, recent entries (today these live on the category card and its sheets).
+- **QuickSpend keypad** and **Assign** presets ("Cover overspending first") as in the wireframes.
+- Convert `components/categoryShares.ts` / `ExpandableCategoriesTree.tsx` display math from rupee numbers to bigint paise end to end.
+- Split `page.tsx`, `ProfileSection.tsx`, `AccountCategoriesScreen.tsx` further into screen components (started with `components/screens/*`).
+- Realtime pull (Supabase Realtime) instead of the 15-second poll.
+- E2E tests (Playwright) for onboarding, spend, recovery and the two-browser sync check.
+- Merge same-named categories created on two devices before sign-in.
 
-## Phase 4: Advanced Product Features
-- Invoicing, Projects tracking, Lending registers.
-- CSV/SMS local transaction import engine.
-- AI Heuristic Insights engine.
-- Tauri Desktop shells compile setups.
+## Out of scope for this release (logged, not built)
 
-## Phase 5: Production Launch
-- CI/CD build scripts finalized.
-- App Store and Play Store submissions.
-- Public platform launch.
+- Native Expo app parity (`apps/mobile` is a stub).
+- Tauri desktop builds (`apps/desktop`; would need a static export build or to load the hosted app).
+- SMS / UPI transaction parsing.
+- CSV import.
+- Investments engine (`modules/investments`).
+- AI insights (`modules/ai`).
+- Push notifications (`modules/notifications`); in-app alerts exist.

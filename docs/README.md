@@ -19,4 +19,4 @@ We keep architecture decision records inside the `docs/adr` folder:
 - [ADR-0001: Monorepo Architecture](file:///e:/ReaganS369/Projects/Apps-Sites/Richingness/docs/adr/ADR-0001-monorepo.md)
 - [ADR-0002: Offline-First Synchronization](file:///e:/ReaganS369/Projects/Apps-Sites/Richingness/docs/adr/ADR-0002-offline-first.md)
 - [ADR-0003: Immutable Event Ledger](file:///e:/ReaganS369/Projects/Apps-Sites/Richingness/docs/adr/ADR-0003-event-ledger.md)
-- [ADR-0004: Sync Protocols (PowerSync and ElectricSQL)](file:///e:/ReaganS369/Projects/Apps-Sites/Richingness/docs/adr/ADR-0004-sync-strategy.md)
+- [ADR-0004: Sync strategy (superseded — custom HLC outbox + Supabase)](file:///e:/ReaganS369/Projects/Apps-Sites/Richingness/docs/adr/ADR-0004-sync-strategy.md)

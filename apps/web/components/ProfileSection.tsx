@@ -34,6 +34,7 @@ import { useAppStore, authService, IncomeSource, ScheduledSpend, rupeesToPaise }
 import { useAppConfig, AllocationTemplate } from '../app/appConfig';
 import { SyncStatusCard } from './SyncStatusCard';
 import { MoneySetupNav } from './MoneySetupNav';
+import { AccountPrivacyCard } from './AccountPrivacyCard';
 import { formatRupeesToPaise, formatINR, paiseToInput } from '@repo/shared';
 import { AccountCategoriesScreen, CategoryNodeAllocation } from './AccountCategoriesScreen';
 import { CurrencySelect } from './CurrencySelect';
@@ -1764,6 +1765,8 @@ export function ProfileSection({ onAddCategory }: { onAddCategory?: () => void }
 
       {/* ── How it works: what each part does, plus a way to replay the setup tour ── */}
       <HowItWorks onReplayTour={replaySetupTour} />
+
+      <AccountPrivacyCard />
 
       {/* ── Appearance & Theme (Dark Black Default vs Light White) ── */}
       <div className="space-y-3">

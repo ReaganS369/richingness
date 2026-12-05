@@ -48,9 +48,9 @@ Source Design File: [RICHINGNESS (Figma)](https://www.figma.com/design/gQFk87pTv
 | **Warning Amber** | `#F5A623` | Approaching limits, pending bills, and soft recovery prompts. |
 
 ### Typography
-- **Headings & Key Numbers:** `Outfit` — modern geometric clarity for hero balances and section headers.
-- **UI Body & Micro-Copy:** `Inter` — high legibility across dense mobile and desktop views.
-- **Tables & Financial Figures:** `JetBrains Mono` (with `tabular-nums`) — vertically aligned digits for ledgers, account balances, and allocation splits.
+- **Titles:** `Parkinsans` (500–700) — friendly geometric headings and screen titles.
+- **Reading text:** `Red Hat Text` (400–600) — body copy, labels and hints.
+- **Logo, money & buttons:** `Prompt` (400–700, `tabular-nums` for amounts) — the brand voice for balances and actions. (Updated Dec 2026 to match the shipped brand; Outfit/Inter/JetBrains Mono are retired.)
 
 ### Behavioral UI Architecture
 - **Bento-Box Dashboard:** High-signal modular cards showing financial pulse at a glance without overwhelming walls of charts.
@@ -105,7 +105,7 @@ Source Design File: [RICHINGNESS (Figma)](https://www.figma.com/design/gQFk87pTv
 
 ### Phase 3: Native Mobile, Live Sync & Full Design Parity (Next Up)
 - **Expo SDK 52 Mobile App:** Complete native mobile experience using NativeWind, backed by **OP-SQLite + SQLCipher** encrypted local storage with full feature parity against Web.
-- **Unified Continuous Sync Pipeline:** Finalize and ship one production sync architecture (locking in either custom HLC outbox + Supabase Edge Functions or PowerSync / ElectricSQL) for seamless multi-device real-time convergence and Guest-to-Cloud upgrades.
+- **Unified Continuous Sync Pipeline:** Finalize and ship one production sync architecture (decided: custom HLC outbox over IndexedDB + Supabase PostgREST with RLS; see ARCHITECTURE.md) for seamless multi-device real-time convergence and Guest-to-Cloud upgrades.
 - **Dedicated Debt & Repayment Flows:** Polish dedicated internal borrowing, debt tracking, and automatic/flexible/manual repayment screens aligned with the behavioral UI spec ([Internship Log book_B.Des IxD](https://drive.google.com/open?id=1O2HZBoYh-Yy1hlUJsw9rdQNvlVZSiFwvVLMohog1F14)).
 - **Web/Mobile Polish & Stability:** Close all Figma-to-code visual gaps, harden mobile viewport/keyboard modal behavior, and enforce zero-error `turbo run build` CI checks.
 
@@ -129,6 +129,6 @@ Since you are building the **Richingness** brand from the ground up alongside th
 | Brand Layer | Already Defined | Next to Design / Finalize |
 | :--- | :--- | :--- |
 | **Identity & Mark** | Brand name (*Richingness*), tagline (*"Give Every Rupee a Purpose"*), olive/mint dark palette. | Primary logo mark, monochrome app icon (iOS/Android/Desktop favicon), and splash screen animation. |
-| **Design System** | Core color tokens, typography (`Outfit`, `Inter`, `JetBrains Mono`), dark bento UI language. | Component states (empty, loading, overspend, borrowed/debt badges), icon set rules, and light-mode tokens (if planned). |
+| **Design System** | Core color tokens, typography (`Parkinsans`, `Red Hat Text`, `Prompt`), dark bento UI language. | Component states (empty, loading, overspend, borrowed/debt badges), icon set rules, and light-mode tokens (if planned). |
 | **Product Storytelling** | 4-step live onboarding tour and 5 budget templates. | Marketing landing page (hero, interactive envelope demo, privacy/local-first promise) and plain-language micro-copy guide. |
 | **Launch & Store Kit** | Core Web & Mobile screen flows. | App Store / Google Play screenshot frames, social launch cards, and brand pitch/demo deck. |

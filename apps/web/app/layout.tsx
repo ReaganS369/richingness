@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Parkinsans, Red_Hat_Text, Prompt } from 'next/font/google';
 import './global.css';
+import { ServiceWorker } from '../components/ServiceWorker';
 
 // Brand type system: Parkinsans = titles, Red Hat Text = reading, Prompt = logo, money & buttons.
 const parkinsans = Parkinsans({
@@ -25,8 +26,13 @@ const prompt = Prompt({
 });
 
 export const metadata: Metadata = {
-  title: 'Richingness Financial OS',
-  description: 'Give Every Rupee a Purpose'
+  title: 'Richingness — Give every rupee a purpose',
+  description: 'Local-first envelope budgeting for India. Plan every rupee, spend from categories, recover when a category runs short, and sync across devices only if you want to.',
+  applicationName: 'Richingness',
+  manifest: '/manifest.webmanifest',
+  appleWebApp: { capable: true, title: 'Richingness', statusBarStyle: 'black-translucent' },
+  icons: { apple: '/icons/apple-touch-icon.png' },
+  formatDetection: { telephone: false }
 };
 
 export const viewport: Viewport = {
@@ -47,6 +53,7 @@ export default function RootLayout({
     <html lang="en">
       <body className={`${parkinsans.variable} ${redHatText.variable} ${prompt.variable} antialiased select-none`}>
         {children}
+        <ServiceWorker />
       </body>
     </html>
   );

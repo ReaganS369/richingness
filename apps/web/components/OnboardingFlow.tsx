@@ -17,6 +17,7 @@ import { authService, supabase, useAppStore } from '../app/store';
 import { BrandLogo } from './BrandLogo';
 import { track } from '../app/telemetry';
 import { HeroIllustration } from './HeroIllustration';
+import { WelcomeDetails } from './WelcomeDetails';
 
 export type OnboardingStage =
   | 'loading'
@@ -1042,6 +1043,14 @@ export function OnboardingFlow({
                 >
                   Get started
                 </button>
+                <button
+                  type="button"
+                  disabled={isTransitioning}
+                  onClick={() => transitionTo(() => setStage('login_modal'))}
+                  className="block w-full md:w-auto mt-3 py-2 text-sm font-semibold text-sage hover:text-fg text-center"
+                >
+                  I already have an account
+                </button>
               </div>
             </div>
 
@@ -1052,6 +1061,10 @@ export function OnboardingFlow({
               </div>
             </div>
           </div>
+          <WelcomeDetails
+            onStart={() => transitionTo(() => setStage('choose_path'))}
+            onSignIn={() => transitionTo(() => setStage('login_modal'))}
+          />
           </div>
         </div>
       )}
