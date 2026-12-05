@@ -24,6 +24,16 @@ const GENERIC_BIGINT_FIELDS: Record<GenericTable, string[]> = {
   user_settings: []
 };
 
+/** Server columns per generic table (besides user_id and the sync columns). Unknown local fields stay local. */
+export const GENERIC_COLUMNS: Record<GenericTable, string[]> = {
+  income_sources: ['id', 'name', 'amount', 'frequency', 'day_of_month', 'target_account_id', 'allocation_mode', 'target_category_id', 'is_active', 'last_processed_date'],
+  scheduled_spends: ['id', 'name', 'amount', 'frequency', 'due_day', 'account_id', 'category_id', 'status', 'kind', 'start_date', 'last_paid_date', 'next_due_date'],
+  category_borrows: ['id', 'from_category_id', 'to_category_id', 'amount', 'kind', 'mode', 'source', 'created_at'],
+  borrow_repayments: ['id', 'lender_category_id', 'borrower_category_id', 'amount', 'trigger', 'created_at'],
+  recovery_events: ['id', 'category_id', 'deficit', 'resolution', 'source_category_id', 'amount', 'mode', 'created_at'],
+  user_settings: ['id', 'value']
+};
+
 const camelToSnake = (k: string) => k.replace(/[A-Z]/g, m => '_' + m.toLowerCase());
 const snakeToCamel = (k: string) => k.replace(/_([a-z])/g, (_m, c: string) => c.toUpperCase());
 
@@ -268,11 +278,13 @@ export class SupabaseSyncAdapter implements ISyncAdapter {
     return field ? payload[field] !== undefined : false;
   }
 
-  private toRemoteGeneric(payload: Record<string, any>): Record<string, any> {
+  public toRemoteGeneric(table: GenericTable, payload: Record<string, any>): Record<string, any> {
     const out: Record<string, any> = {};
+    const allowed = new Set(GENERIC_COLUMNS[table]);
     for (const [k, v] of Object.entries(payload)) {
       if (SYNC_FIELDS.has(k) || v === undefined) continue;
       const col = camelToSnake(k);
+      if (!allowed.has(col)) continue;
       if (typeof v === 'bigint') out[col] = v.toString();
       else if (v instanceof Date) out[col] = v.toISOString();
       else out[col] = v;
@@ -280,7 +292,7 @@ export class SupabaseSyncAdapter implements ISyncAdapter {
     return out;
   }
 
-  private toLocalGeneric(table: GenericTable, row: Record<string, any>): GenericRecord {
+  public toLocalGeneric(table: GenericTable, row: Record<string, any>): GenericRecord {
     const out: Record<string, any> = {};
     const bigints = new Set(GENERIC_BIGINT_FIELDS[table]);
     for (const [col, v] of Object.entries(row)) {
@@ -292,7 +304,7 @@ export class SupabaseSyncAdapter implements ISyncAdapter {
   }
 
   // --- Model payload adapters (Local to Supabase Postgres schema) ---
-  private toRemotePayload(table: string, payload: Record<string, any>): Record<string, any> {
+  public toRemotePayload(table: string, payload: Record<string, any>): Record<string, any> {
     const base = {
       hlc_timestamp: payload.hlcTimestamp,
       updated_at: payload.updatedAt,
@@ -390,7 +402,7 @@ export class SupabaseSyncAdapter implements ISyncAdapter {
         };
       default:
         if ((GENERIC_TABLES as readonly string[]).includes(table)) {
-          return { ...base, ...this.toRemoteGeneric(payload) };
+          return { ...base, ...this.toRemoteGeneric(table as GenericTable, payload) };
         }
         return payload;
     }

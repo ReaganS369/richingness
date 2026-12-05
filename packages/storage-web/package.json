@@ -9,7 +9,8 @@
   ],
   "scripts": {
     "build": "tsc",
-    "clean": "rimraf dist"
+    "clean": "rimraf dist",
+    "test": "vitest run"
   },
   "dependencies": {
     "@repo/database": "workspace:*",
@@ -22,6 +23,7 @@
   },
   "devDependencies": {
     "rimraf": "^5.0.7",
-    "typescript": "^5.5.2"
+    "typescript": "^5.5.2",
+    "fake-indexeddb": "^6.2.5"
   }
 }
