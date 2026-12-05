@@ -1,0 +1,57 @@
+import { NextResponse, type NextRequest } from 'next/server';
+
+/**
+ * Server-side gate for /admin. The browser mirrors its Supabase access token into the
+ * `rch-at` cookie (see syncAuthCookie in app/store.ts). Here we ask the database who that
+ * token belongs to via the `staff_role()` RPC — Postgres validates the JWT, so a forged or
+ * expired cookie simply gets no role. No client-side flag is trusted.
+ *
+ *  admin   → every /admin page
+ *  support → /admin/support and /admin/users (read-only; writes are refused by the RPCs)
+ *  anyone else → redirected to /
+ */
+export const config = { matcher: ['/admin', '/admin/:path*'] };
+
+const SUPPORT_PATHS = ['/admin/support', '/admin/users'];
+
+export async function middleware(req: NextRequest) {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const token = req.cookies.get('rch-at')?.value;
+  const deny = () => {
+    const to = req.nextUrl.clone();
+    to.pathname = '/';
+    to.search = '?admin=denied';
+    return NextResponse.redirect(to);
+  };
+  if (!url || !anon || !token) return deny();
+
+  let role: string | null = null;
+  try {
+    const res = await fetch(`${url}/rest/v1/rpc/staff_role`, {
+      method: 'POST',
+      headers: {
+        apikey: anon,
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        'Content-Profile': 'richingness',
+        'Accept-Profile': 'richingness'
+      },
+      body: '{}',
+      cache: 'no-store'
+    });
+    if (res.ok) role = (await res.json()) as string | null;
+  } catch {
+    role = null;
+  }
+
+  const path = req.nextUrl.pathname;
+  if (role === 'admin') return NextResponse.next();
+  if (role === 'support' && SUPPORT_PATHS.some(p => path === p || path.startsWith(`${p}/`))) return NextResponse.next();
+  if (role === 'support') {
+    const to = req.nextUrl.clone();
+    to.pathname = '/admin/support';
+    return NextResponse.redirect(to);
+  }
+  return deny();
+}

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { ChevronRight, Wallet, FolderTree, LayoutTemplate, CalendarClock, HandCoins, Target, BarChart3, Bell } from 'lucide-react';
+import { ChevronRight, Wallet, FolderTree, LayoutTemplate, CalendarClock, HandCoins, Target, BarChart3, Bell, ShieldCheck } from 'lucide-react';
 import { openBorrows } from '@repo/module-budget';
 import { formatINR } from '@repo/shared';
 import { useAppStore } from '../app/store';
@@ -9,7 +9,7 @@ import { AlertsSetupSheet } from './Alerts';
 
 /** Settings → "Money setup": the wireframe's list of secondary screens, each one tap away. */
 export function MoneySetupNav({ onOpenTemplates }: { onOpenTemplates?: () => void }) {
-  const { accounts, categories, scheduledSpends, incomeSources, goals, ledger, borrowRecords, setActiveTab, openSettingsAllocations, getAlertPrefs, settings } = useAppStore();
+  const { accounts, categories, scheduledSpends, incomeSources, goals, ledger, borrowRecords, setActiveTab, openSettingsAllocations, getAlertPrefs, settings, accountRole } = useAppStore();
   const [showAlerts, setShowAlerts] = useState(false);
   const owed = useMemo(() => openBorrows(ledger, borrowRecords).reduce((s, b) => s + b.outstanding, 0n), [ledger, borrowRecords]);
   const prefs = getAlertPrefs();
@@ -24,7 +24,10 @@ export function MoneySetupNav({ onOpenTemplates }: { onOpenTemplates?: () => voi
     { id: 'borrowed', label: 'Borrowing & repayments', hint: 'Money borrowed between categories', value: owed > 0n ? formatINR(owed) : '', Icon: HandCoins, go: () => setActiveTab('borrowed') },
     { id: 'goals', label: 'Goals', hint: 'Targets and monthly amounts', value: String(goals.length), Icon: Target, go: () => setActiveTab('goals') },
     { id: 'reports', label: 'Reports', hint: 'Where your money went', value: '', Icon: BarChart3, go: () => setActiveTab('reports') },
-    { id: 'alerts', label: 'Reminders', hint: 'Bills, limits, repayments', value: alertsOn ? 'On' : 'Off', Icon: Bell, go: () => setShowAlerts(true) }
+    { id: 'alerts', label: 'Reminders', hint: 'Bills, limits, repayments', value: alertsOn ? 'On' : 'Off', Icon: Bell, go: () => setShowAlerts(true) },
+    ...(accountRole === 'admin' || accountRole === 'support'
+      ? [{ id: 'admin', label: 'Admin console', hint: 'Users, templates, announcements, audit', value: accountRole, Icon: ShieldCheck, go: () => { window.location.href = accountRole === 'admin' ? '/admin' : '/admin/support'; } }]
+      : [])
   ];
 
   return (

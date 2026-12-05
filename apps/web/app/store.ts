@@ -55,6 +55,8 @@ export type TabId = 'dashboard' | 'accounts' | 'budget' | 'transactions' | 'goal
 export const TAB_IDS: TabId[] = ['dashboard', 'accounts', 'budget', 'transactions', 'goals', 'reports', 'settings', 'recurring', 'borrowed'];
 export type SyncStatusType = 'offline' | 'connecting' | 'pulling' | 'pushing' | 'synced' | 'failed' | 'conflict' | 'syncing' | 'pending';
 
+export type AppRole = 'user' | 'admin' | 'support';
+
 export interface AlertPrefs {
   almostUsedUp: boolean;
   overspent: boolean;
@@ -153,6 +155,9 @@ interface AppState {
   pendingChanges: number;
   lastSyncedAt: string | null;
   storeReady: boolean;
+  /** From richingness.profiles via touch_last_seen(); suspended accounts are read-only in the cloud. */
+  accountStatus: 'active' | 'suspended';
+  accountRole: AppRole;
 
   // Storage & Sync Controllers
   initializeStore: (userId: string) => Promise<void>;
@@ -553,6 +558,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   pendingChanges: 0,
   lastSyncedAt: null,
   storeReady: false,
+  accountStatus: 'active',
+  accountRole: 'user',
 
   initializeStore: async (userId: string) => {
     if (typeof window === 'undefined') return;
@@ -712,6 +719,12 @@ export const useAppStore = create<AppState>((set, get) => ({
           track('guest_upgraded', { rows: queued });
         }
         await registerDevice(scopedRepo).catch(() => {});
+        // last_seen_at for admin metrics, and learn whether an admin suspended this account.
+        try {
+          const { data: me } = await supabase.schema('richingness').rpc('touch_last_seen');
+          const status = (me as { status?: string; role?: string } | null)?.status;
+          set({ accountStatus: status === 'suspended' ? 'suspended' : 'active', accountRole: ((me as { role?: string } | null)?.role as AppRole) ?? 'user' });
+        } catch { /* older schema without profiles */ }
         worker.start();
       } else {
         set({

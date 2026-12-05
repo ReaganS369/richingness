@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { authService, supabase, useAppStore } from '../app/store';
 import { BrandLogo } from './BrandLogo';
+import { track } from '../app/telemetry';
 import { HeroIllustration } from './HeroIllustration';
 
 export type OnboardingStage =
@@ -87,6 +88,11 @@ export function OnboardingFlow({
     }
     return accountsCount > 0 ? (categoriesCount > 0 ? (totalBalanceRupees > 0 ? 4 : 3) : 2) : 1;
   });
+
+  // Anonymous funnel events for Admin → Overview (step reached; no content).
+  useEffect(() => {
+    if (stage === 'live_guide') track('tour_step_viewed', { step: guideStep });
+  }, [stage, guideStep]);
 
   // ── Transition lock state to eliminate tap-through & visual flicker ───────
   const [isTransitioning, setIsTransitioning] = useState(false);
@@ -768,7 +774,8 @@ export function OnboardingFlow({
     };
   }, [stage, guideStep]);
 
-  const finishOnboarding = () => {
+  const finishOnboarding = (skipped = false) => {
+    if (!skipped) track('tour_completed', {});
     if (typeof window !== 'undefined') {
       localStorage.setItem('richingness_onboarding_completed', 'true');
       localStorage.removeItem('richingness_tour_step');
@@ -1488,7 +1495,8 @@ export function OnboardingFlow({
                       type="button"
                       disabled={isTransitioning}
                       onClick={() => {
-                        transitionTo(() => finishOnboarding());
+                        track('tour_skipped', { step: guideStep });
+                        transitionTo(() => finishOnboarding(true));
                       }}
                       className={`font-semibold text-sage hover:text-fg rounded-md hover:bg-fg/10 transition-colors cursor-pointer ${
                         isCompact ? 'text-2xs px-1.5 py-0' : 'text-xs px-2 py-0.5'

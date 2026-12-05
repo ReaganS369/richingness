@@ -19,3 +19,32 @@ The app talks to the Supabase project in `apps/web/.env.local`. Its `richingness
 2. The guest data moves to your account and uploads (full snapshot) on the first sync.
 3. Sign in with the same account in browser B (or a private window): the same accounts, bills, borrows and history appear after the first sync (≤15 s).
 
+## 3. Make yourself the first admin
+
+Roles live in `richingness.profiles`. Nobody is an admin until you promote someone by hand once (after migrations are applied and you have signed in at least once):
+
+```sql
+update richingness.profiles
+   set role = 'admin'
+ where user_id = (select id from auth.users where email = 'YOUR-EMAIL');
+```
+
+Then sign out and back in on the web app (this refreshes the `rch-at` cookie the `/admin` middleware reads) and open `/admin`. Further admins/support agents can be promoted from **Admin → Users**.
+
+## 4. Deploy as a Node app (not a static export)
+
+`next.config.ts` no longer uses `output: 'export'`: the `/admin` gate is Next.js middleware, which needs a server runtime (Vercel, Netlify, Render, a Node host, …). Set these environment variables on the host:
+
+- `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` — required for sync and admin
+- `NEXT_PUBLIC_SENTRY_DSN` — optional, enables error reports
+- `NEXT_PUBLIC_ANALYTICS_ENABLED=0` — optional, turns off anonymous product events
+- `SUPABASE_SERVICE_ROLE_KEY` — **not needed by anything today**. All admin writes are audited database functions called with the admin's own token. Keep it out of the web host unless a future server route needs it, and never prefix it with `NEXT_PUBLIC_`.
+
+The Tauri desktop shell (`apps/desktop`, out of scope) still points at `../web/out`; it would need `output: 'export'` in a separate build or to load the hosted URL.
+
+## 5. Supabase Auth settings
+
+- **Email OTP:** Authentication → Email Templates → *Magic Link*: include `{{ .Token }}` so the email shows the 6-digit code the Verify screen asks for.
+- **Redirect URLs:** add `https://YOUR-DOMAIN/auth/callback` and `https://YOUR-DOMAIN/auth/update-password` (and the localhost:3002 equivalents for development).
+- **Google sign-in:** enable the Google provider with your OAuth client id/secret.
+

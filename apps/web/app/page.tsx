@@ -15,6 +15,7 @@ import { AlertStrip, AlertsSetupSheet, HomeAlert } from '../components/Alerts';
 import { SyncPill } from '../components/SyncStatusCard';
 import { SmartRecoverySheet } from '../components/SmartRecoverySheet';
 import { EmptyState } from '../components/ui/ScreenHeader';
+import { Toast } from '../components/ui/Toast';
 import { AnnouncementBanner } from '../components/AnnouncementBanner';
 import { installErrorMonitoring, track } from './telemetry';
 import {
@@ -384,8 +385,23 @@ export default function Home() {
     if (!storeReady || alertPrefsSaved || typeof window === 'undefined') return;
     if (localStorage.getItem('richingness_onboarding_completed') === 'true' && accounts.length > 0 && !localStorage.getItem('richingness_alerts_setup_seen')) {
       setShowAlertsSetup(true);
+      track('tour_step_viewed', { step: 5 });
     }
   }, [storeReady, alertPrefsSaved, accounts.length]);
+
+  // Bounced from /admin by the middleware: say why instead of failing silently.
+  const [adminDenied, setAdminDenied] = useState(false);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('admin') === 'denied') {
+      setAdminDenied(true);
+      params.delete('admin');
+      const q = params.toString();
+      window.history.replaceState(null, '', window.location.pathname + (q ? '?' + q : ''));
+      setTimeout(() => setAdminDenied(false), 6000);
+    }
+  }, []);
 
   // ── Local state ──────────────────────────────────────────────────────────
   const [showAddTxModal,    setShowAddTxModal]    = useState(false);
@@ -1759,11 +1775,12 @@ export default function Home() {
         />
       )}
 
+      <Toast message={adminDenied ? 'The admin console is only for admins. Sign in with an admin account to open it.' : null} />
+
       {showAlertsSetup && (
         <AlertsSetupSheet
           onDone={() => {
             try { localStorage.setItem('richingness_alerts_setup_seen', '1'); } catch { /* ignore */ }
-            track('tour_step_completed', { step: 5, name: 'alerts' });
             setShowAlertsSetup(false);
           }}
         />

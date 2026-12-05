@@ -52,9 +52,11 @@ export function SyncPill({ onClick }: { onClick?: () => void }) {
 
 /** Settings card: status, pending count, last sync time and a retry button. */
 export function SyncStatusCard({ onTurnOnSync }: { onTurnOnSync?: () => void }) {
-  const { syncStatus, session, syncError, pendingChanges, lastSyncedAt, triggerSyncPass } = useAppStore();
+  const { syncStatus, session, syncError, pendingChanges, lastSyncedAt, triggerSyncPass, accountStatus } = useAppStore();
   const isGuest = !!session?.isGuest;
-  const d = describeSync(syncStatus, isGuest, syncError);
+  const d = accountStatus === 'suspended' && !isGuest
+    ? { label: 'Account suspended', tone: 'error' as const, Icon: AlertTriangle, detail: 'An administrator suspended this account. Your data stays on this device and can be exported, but changes will not sync. Contact support.' }
+    : describeSync(syncStatus, isGuest, syncError);
   const [busy, setBusy] = React.useState(false);
 
   const retry = async () => {
