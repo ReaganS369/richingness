@@ -182,16 +182,37 @@ interface AppState {
 // Initial Seed Data (Standard values loaded if IndexedDB is uninitialized)
 
 import { AuthService } from '@repo/identity';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, Session as SupabaseSession } from '@supabase/supabase-js';
 
 const supabaseUrl = typeof process !== 'undefined' ? process.env.NEXT_PUBLIC_SUPABASE_URL : undefined;
 const supabaseAnonKey = typeof process !== 'undefined' ? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY : undefined;
 
-export const supabase = (supabaseUrl && supabaseAnonKey) 
-  ? createClient(supabaseUrl, supabaseAnonKey) 
+export const supabase = (supabaseUrl && supabaseAnonKey)
+  ? createClient(supabaseUrl, supabaseAnonKey, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+      },
+    })
   : undefined;
 
 export const authService = new AuthService(supabase);
+
+function mapSupabaseSession(sbSession: SupabaseSession): UserSession {
+  const user = sbSession.user;
+  const email = user.email || '';
+  const metaName = user.user_metadata?.full_name || user.user_metadata?.name;
+  return {
+    id: user.id,
+    email,
+    name: metaName || (email ? email.split('@')[0] : 'User'),
+    avatar_url: user.user_metadata?.avatar_url || '',
+    isGuest: false,
+  };
+}
+
+let authSubscriptionInitialized = false;
 
 export const DEFAULT_GUEST_SESSION: UserSession = {
   id: 'guest',
@@ -298,6 +319,11 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   initializeStore: async (userId: string) => {
     if (typeof window === 'undefined') return;
+
+    if (activeSyncWorker) {
+      activeSyncWorker.stop();
+      activeSyncWorker = null;
+    }
 
     // 1. Initialize IndexedDB WebRepository
     const repo = new WebRepository();
@@ -410,10 +436,51 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   initAuth: () => {
-    // Force Guest mode for mobile-first testing
-    const currentUser = DEFAULT_GUEST_SESSION;
-    set({ session: currentUser });
-    get().initializeStore(getUserKey(currentUser));
+    if (!supabase) {
+      const currentUser = DEFAULT_GUEST_SESSION;
+      set({ session: currentUser });
+      get().initializeStore(getUserKey(currentUser));
+      return;
+    }
+
+    if (!authSubscriptionInitialized) {
+      authSubscriptionInitialized = true;
+      authService.onAuthStateChange((event, sbSession) => {
+        if (sbSession?.user && (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED')) {
+          const nextSession = mapSupabaseSession(sbSession);
+          const prevSession = get().session;
+          if (!prevSession || prevSession.isGuest || prevSession.id !== nextSession.id || prevSession.email !== nextSession.email || prevSession.name !== nextSession.name) {
+            set({ session: nextSession });
+            get().initializeStore(getUserKey(nextSession));
+          }
+        } else if (event === 'SIGNED_OUT') {
+          const prevSession = get().session;
+          if (activeSyncWorker) {
+            activeSyncWorker.stop();
+          }
+          if (!prevSession || !prevSession.isGuest) {
+            set({ session: DEFAULT_GUEST_SESSION, syncStatus: 'offline' });
+            get().initializeStore(getUserKey(DEFAULT_GUEST_SESSION));
+          }
+        }
+      });
+    }
+
+    supabase.auth.getSession().then(({ data: { session: sbSession } }) => {
+      if (sbSession?.user) {
+        const nextSession = mapSupabaseSession(sbSession);
+        set({ session: nextSession });
+        get().initializeStore(getUserKey(nextSession));
+      } else {
+        const currentUser = DEFAULT_GUEST_SESSION;
+        set({ session: currentUser });
+        get().initializeStore(getUserKey(currentUser));
+      }
+    }).catch(() => {
+      const currentUser = DEFAULT_GUEST_SESSION;
+      set({ session: currentUser });
+      get().initializeStore(getUserKey(currentUser));
+    });
   },
 
   updateProfile: async (name: string, email?: string) => {

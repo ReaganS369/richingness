@@ -13,7 +13,7 @@ import {
   Sprout,
   UserRoundCheck
 } from 'lucide-react';
-import { authService, supabase } from '../app/store';
+import { authService, supabase, useAppStore } from '../app/store';
 import { BrandLogo } from './BrandLogo';
 import { HeroIllustration } from './HeroIllustration';
 
@@ -823,18 +823,40 @@ export function OnboardingFlow({
     }
   };
 
+  const session = useAppStore((s) => s.session);
+
+  // If the user just returned from Google OAuth during onboarding, complete onboarding automatically
+  useEffect(() => {
+    if (session && !session.isGuest && typeof window !== 'undefined') {
+      const pendingOAuth = localStorage.getItem('richingness_onboarding_pending_oauth');
+      if (pendingOAuth === '1' || stage === 'login_modal') {
+        localStorage.removeItem('richingness_onboarding_pending_oauth');
+        localStorage.setItem('richingness_onboarding_completed', 'true');
+        localStorage.removeItem('richingness_tour_step');
+        setStage('completed');
+        if (onComplete) onComplete();
+      }
+    }
+  }, [session, stage, onComplete]);
+
   const handleGoogleSignIn = async () => {
     if (isTransitioning) return;
     setAuthLoading(true);
     setAuthError(null);
     try {
       if (supabase) {
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('richingness_onboarding_pending_oauth', '1');
+        }
         const redirectTo = `${window.location.origin}/auth/callback`;
         await authService.signInWithOAuth('google', redirectTo);
       } else {
         transitionTo(() => finishOnboarding());
       }
     } catch (err: unknown) {
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('richingness_onboarding_pending_oauth');
+      }
       setAuthError(err instanceof Error ? err.message : 'Google Sign-In failed');
       setAuthLoading(false);
     }
