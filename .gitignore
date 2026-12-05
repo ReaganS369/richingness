@@ -32,3 +32,10 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
+
+# Local tooling / generated
+apps/mobile/.expo/
+extracted_assets/
+*.zip
+.claude/settings.local.json
+.vercel

@@ -1,0 +1,378 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 1900,
+      "title": "Home",
+      "page": "lofi",
+      "is_interactive": true,
+      "radius": 44
+    },
+    {
+      "file": "WF-History.dc.html",
+      "x": 470,
+      "y": 0,
+      "w": 390,
+      "h": 1240,
+      "title": "History",
+      "page": "lofi",
+      "is_interactive": true,
+      "radius": 44
+    },
+    {
+      "file": "WF-Settings.dc.html",
+      "x": 940,
+      "y": 0,
+      "w": 390,
+      "h": 1020,
+      "title": "Settings",
+      "page": "lofi",
+      "is_interactive": true,
+      "radius": 44
+    },
+    {
+      "file": "WF-QuickSpend.dc.html",
+      "x": 1410,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Spend from a category (main way to spend)",
+      "page": "lofi",
+      "is_interactive": true,
+      "radius": 44
+    },
+    {
+      "file": "WF-Spend.dc.html",
+      "x": 0,
+      "y": 2320,
+      "w": 390,
+      "h": 844,
+      "title": "Log a spend",
+      "page": "lofi",
+      "is_interactive": true,
+      "radius": 44
+    },
+    {
+      "file": "WF-Deposit.dc.html",
+      "x": 470,
+      "y": 2320,
+      "w": 390,
+      "h": 844,
+      "title": "Add income",
+      "page": "lofi",
+      "is_interactive": true,
+      "radius": 44
+    },
+    {
+      "file": "WF-Assign.dc.html",
+      "x": 940,
+      "y": 2320,
+      "w": 390,
+      "h": 844,
+      "title": "Plan your income",
+      "page": "lofi",
+      "is_interactive": true,
+      "radius": 44
+    },
+    {
+      "file": "WF-Transfer.dc.html",
+      "x": 1410,
+      "y": 2320,
+      "w": 390,
+      "h": 844,
+      "title": "Move between accounts",
+      "page": "lofi",
+      "is_interactive": true,
+      "radius": 44
+    },
+    {
+      "file": "WF-Recovery.dc.html",
+      "x": 1880,
+      "y": 2320,
+      "w": 390,
+      "h": 844,
+      "title": "Smart Recovery",
+      "page": "lofi",
+      "is_interactive": true,
+      "radius": 44
+    },
+    {
+      "file": "WF-Envelope.dc.html",
+      "x": 2350,
+      "y": 2320,
+      "w": 390,
+      "h": 844,
+      "title": "Category detail",
+      "page": "lofi",
+      "is_interactive": true,
+      "radius": 44
+    },
+    {
+      "file": "WF-Goals.dc.html",
+      "x": 2820,
+      "y": 2320,
+      "w": 390,
+      "h": 844,
+      "title": "Goals",
+      "page": "lofi",
+      "is_interactive": true,
+      "radius": 44
+    },
+    {
+      "file": "WF-Accounts.dc.html",
+      "x": 0,
+      "y": 3584,
+      "w": 390,
+      "h": 844,
+      "title": "Accounts",
+      "page": "lofi",
+      "is_interactive": true,
+      "radius": 44
+    },
+    {
+      "file": "WF-Recurring.dc.html",
+      "x": 470,
+      "y": 3584,
+      "w": 390,
+      "h": 844,
+      "title": "Bills & recurring",
+      "page": "lofi",
+      "is_interactive": true,
+      "radius": 44
+    },
+    {
+      "file": "WF-Borrowed.dc.html",
+      "x": 940,
+      "y": 3584,
+      "w": 390,
+      "h": 844,
+      "title": "Borrowing & repayments",
+      "page": "lofi",
+      "is_interactive": true,
+      "radius": 44
+    },
+    {
+      "file": "WF-Categories.dc.html",
+      "x": 1410,
+      "y": 3584,
+      "w": 390,
+      "h": 844,
+      "title": "Categories",
+      "page": "lofi",
+      "is_interactive": true,
+      "radius": 44
+    },
+    {
+      "file": "WF-Welcome.dc.html",
+      "x": 0,
+      "y": 4848,
+      "w": 390,
+      "h": 844,
+      "title": "Welcome",
+      "page": "lofi",
+      "is_interactive": true,
+      "radius": 44
+    },
+    {
+      "file": "WF-Path.dc.html",
+      "x": 470,
+      "y": 4848,
+      "w": 390,
+      "h": 844,
+      "title": "Choose a path",
+      "page": "lofi",
+      "is_interactive": true,
+      "radius": 44
+    },
+    {
+      "file": "WF-SignIn.dc.html",
+      "x": 940,
+      "y": 4848,
+      "w": 390,
+      "h": 844,
+      "title": "Sign in",
+      "page": "lofi",
+      "is_interactive": true,
+      "radius": 44
+    },
+    {
+      "file": "WF-Verify.dc.html",
+      "x": 1410,
+      "y": 4848,
+      "w": 390,
+      "h": 844,
+      "title": "Enter code",
+      "page": "lofi",
+      "is_interactive": true,
+      "radius": 44
+    },
+    {
+      "file": "WF-Setup1.dc.html",
+      "x": 1880,
+      "y": 4848,
+      "w": 390,
+      "h": 844,
+      "title": "Setup 1/4 · first account",
+      "page": "lofi",
+      "is_interactive": true,
+      "radius": 44
+    },
+    {
+      "file": "WF-Setup.dc.html",
+      "x": 2350,
+      "y": 4848,
+      "w": 390,
+      "h": 844,
+      "title": "Setup 2/4 · categories",
+      "page": "lofi",
+      "is_interactive": true,
+      "radius": 44
+    },
+    {
+      "file": "WF-Setup3.dc.html",
+      "x": 2820,
+      "y": 4848,
+      "w": 390,
+      "h": 844,
+      "title": "Setup 3/4 · income",
+      "page": "lofi",
+      "is_interactive": true,
+      "radius": 44
+    },
+    {
+      "file": "WF-Setup4.dc.html",
+      "x": 3290,
+      "y": 4848,
+      "w": 390,
+      "h": 844,
+      "title": "Setup 4/4 · alerts",
+      "page": "lofi",
+      "is_interactive": true,
+      "radius": 44
+    },
+    {
+      "file": "WF-TabBar.dc.html",
+      "x": 0,
+      "y": 6112,
+      "w": 390,
+      "h": 84,
+      "title": "Shared · tab bar (History · Home · Settings)",
+      "page": "lofi",
+      "is_interactive": true
+    },
+    {
+      "file": "Brand-Logo.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 1060,
+      "title": "Logo — main with slogan, favicon, backup",
+      "page": "logo"
+    },
+    {
+      "file": "Brand-Palette.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 860,
+      "title": "Brand colours & neutrals",
+      "page": "logo"
+    },
+    {
+      "file": "Brand-TypeSystem.dc.html",
+      "x": 1520,
+      "y": 1000,
+      "w": 1440,
+      "h": 960,
+      "title": "Type system — Parkinsans · Red Hat Text · Prompt",
+      "page": "logo"
+    }
+  ],
+  "annotations": [
+    {
+      "id": "row1",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 1800,
+      "text": "1 · Three sections + spending",
+      "kind": "title1",
+      "page": "lofi"
+    },
+    {
+      "id": "row2",
+      "x": 0,
+      "y": 2020,
+      "w": 240,
+      "maxW": 3210,
+      "text": "2 · Opened from Home",
+      "kind": "title1",
+      "page": "lofi"
+    },
+    {
+      "id": "row3",
+      "x": 0,
+      "y": 3284,
+      "w": 240,
+      "maxW": 1800,
+      "text": "3 · Adjusted in Settings",
+      "kind": "title1",
+      "page": "lofi"
+    },
+    {
+      "id": "row4",
+      "x": 0,
+      "y": 4548,
+      "w": 240,
+      "maxW": 3680,
+      "text": "4 · Onboarding & sign-in",
+      "kind": "title1",
+      "page": "lofi"
+    },
+    {
+      "id": "partsNote",
+      "x": 470,
+      "y": 6112,
+      "w": 260,
+      "text": "Shared tab bar. Every screen imports it, so change it once here.",
+      "fill": "gray",
+      "page": "lofi"
+    },
+    {
+      "id": "navNote",
+      "x": 1880,
+      "y": 0,
+      "w": 300,
+      "text": "Home = now and the plan (total balance, categories, bills, goals, accounts). History = everything that happened, with the month's summary. Settings = everything you adjust. On Home, + adds a spend, income or a move between accounts.",
+      "fill": "gray",
+      "page": "lofi"
+    },
+    {
+      "id": "logoTitle",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 2960,
+      "text": "Richingness · Logo, palette & type",
+      "kind": "title1",
+      "page": "logo"
+    }
+  ],
+  "launch": {
+    "view": "canvas",
+    "page": "lofi"
+  },
+  "pages": [
+    {
+      "id": "lofi",
+      "name": "Foundation · low-fi mobile (final)"
+    },
+    {
+      "id": "logo",
+      "name": "Logo"
+    }
+  ]
+}

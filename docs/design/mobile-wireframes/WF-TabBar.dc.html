@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Low-fi · tab bar</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<nav aria-label="Main" style="width: 390px; height: 84px; box-sizing: border-box; padding: 6px 24px 22px; background: #FFFFFF; border-top: 1px solid #D9D6CF; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; font-family: Geist, system-ui, sans-serif">
+  <a href="WF-History.dc.html" style="min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; color: {{ history.fg }}; font-size: 12px; font-weight: {{ history.weight }}">
+    <span style="width: 24px; height: 24px; border-radius: 7px; background: {{ history.icon }}"></span>History</a>
+  <a href="Main.dc.html" style="min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; color: {{ home.fg }}; font-size: 12px; font-weight: {{ home.weight }}">
+    <span style="width: 24px; height: 24px; border-radius: 7px; background: {{ home.icon }}"></span>Home</a>
+  <a href="WF-Settings.dc.html" style="min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; color: {{ settings.fg }}; font-size: 12px; font-weight: {{ settings.weight }}">
+    <span style="width: 24px; height: 24px; border-radius: 7px; background: {{ settings.icon }}"></span>Settings</a>
+</nav>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"active":{"editor":"enum","default":"home","options":["home","history","settings","none"]},"$preview":{"width":390,"height":84}}'>
+class Component extends DCLogic {
+  renderVals() {
+    var a = this.props.active ?? 'home';
+    function item(id) {
+      var on = id === a;
+      return { fg: on ? '#2F2D29' : '#6E6A62', weight: on ? 700 : 500, icon: on ? '#2F2D29' : '#D9D6CF' };
+    }
+    return { home: item('home'), history: item('history'), settings: item('settings') };
+  }
+}
+</script>
+</body>
+</html>

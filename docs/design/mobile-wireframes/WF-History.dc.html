@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Low-fi · History</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#F7F6F3}
+a{color:#2F2D29}a:hover{color:#000000}
+input::placeholder{color:#6E6A62}
+</style>
+</helmet>
+<div style="width: 390px; height: 1240px; position: relative; overflow: hidden; background: #F7F6F3; color: #2F2D29; font-family: Geist, system-ui, sans-serif">
+  <main style="box-sizing: border-box; padding: 56px 20px 120px; display: flex; flex-direction: column; gap: 12px">
+    <header style="display: flex; align-items: center; justify-content: space-between">
+      <h1 style="margin: 0; font-size: 24px; font-weight: 600">History</h1>
+      <span style="height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-radius: 10px; border: 1px solid #D9D6CF; background: #FFFFFF; font-size: 13px; font-weight: 500">‹ November ›</span>
+    </header>
+    <input type="search" aria-label="Search history" placeholder="Search merchant, note or amount" style="height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; border: 1px solid #D9D6CF; background: #FFFFFF; color: #2F2D29; font-family: inherit; font-size: 14px; outline: none">
+
+    <section aria-label="Month summary" style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 16px; padding: 14px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+      <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 11px; color: #6E6A62">Income</span><b style="font-size: 16px">₹1,500</b></span>
+      <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 11px; color: #6E6A62">Expense</span><b style="font-size: 16px">₹500</b></span>
+      <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 11px; color: #6E6A62">Saved</span><b style="font-size: 16px">₹200</b></span>
+    </section>
+
+    <section aria-label="Where it went" style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+      <span style="display: flex; justify-content: space-between; align-items: baseline"><b style="font-size: 15px">Where it went</b><span style="font-size: 12px; color: #6E6A62">vs October</span></span>
+      <sc-for list="{{ cats }}" as="c" hint-placeholder-count="4">
+        <span style="display: flex; flex-direction: column; gap: 4px">
+          <span style="display: flex; justify-content: space-between; font-size: 13px"><span>{{ c.name }}</span><span><b>{{ c.amt }}</b> <span style="color: #6E6A62">{{ c.delta }}</span></span></span>
+          <span style="height: 6px; border-radius: 6px; background: #E8E6E0; display: flex"><span style="width: {{ c.pct }}%; background: #2F2D29; border-radius: 6px"></span></span>
+        </span>
+      </sc-for>
+    </section>
+
+    <div role="group" aria-label="Filter" style="display: flex; gap: 6px; overflow: hidden">
+      <sc-for list="{{ filters }}" as="f" hint-placeholder-count="5">
+        <button onClick="{{ f.pick }}" aria-pressed="{{ f.on }}" style="height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid {{ f.border }}; background: {{ f.bg }}; color: {{ f.fg }}; font-family: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer">{{ f.label }}</button>
+      </sc-for>
+    </div>
+
+    <sc-for list="{{ days }}" as="d" hint-placeholder-count="4">
+      <section style="display: flex; flex-direction: column">
+        <span style="display: flex; justify-content: space-between; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #6E6A62; padding: 4px 2px 6px"><span>{{ d.title }}</span><span>{{ d.net }}</span></span>
+        <div style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 14px; overflow: hidden">
+          <sc-for list="{{ d.rows }}" as="r" hint-placeholder-count="2">
+            <span style="min-height: 52px; padding: 6px 12px; display: flex; align-items: center; gap: 10px; border-top: 1px solid #F0EEE9">
+              <span style="flex: none; width: 30px; height: 30px; border-radius: 9px; background: #E8E6E0"></span>
+              <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+                <span style="display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500">{{ r.who }}<sc-if value="{{ r.hasTag }}" hint-placeholder-val="{{ false }}"><span style="font-size: 9px; font-weight: 700; letter-spacing: 0.05em; border: 1px solid #6E6A62; color: #6E6A62; border-radius: 4px; padding: 1px 4px">{{ r.tag }}</span></sc-if></span>
+                <span style="font-size: 11px; color: #6E6A62; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ r.sub }}</span>
+              </span>
+              <b style="font-size: 14px; font-weight: 600">{{ r.amt }}</b>
+            </span>
+          </sc-for>
+        </div>
+      </section>
+    </sc-for>
+    <span style="font-size: 11px; color: #6E6A62; text-align: center">Entries are permanent. A fix adds a reversing entry.</span>
+  </main>
+
+  <a href="WF-Spend.dc.html" aria-label="Log a spend" style="position: absolute; right: 20px; bottom: 104px; width: 60px; height: 60px; border-radius: 20px; background: #2F2D29; color: #F7F6F3; display: flex; align-items: center; justify-content: center; font-size: 30px; text-decoration: none">+</a>
+  <div style="position: absolute; left: 0; right: 0; bottom: 0">
+    <dc-import name="WF-TabBar" active="history" hint-size="390px,84px"></dc-import>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1240}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { filter: 'All' };
+  }
+  renderVals() {
+    var self = this;
+    var filters = ['All', 'Spends', 'Income', 'Transfers', 'Internal'].map(function (f) {
+      var on = f === self.state.filter;
+      return { label: f, on: on, bg: on ? '#2F2D29' : '#FFFFFF', fg: on ? '#F7F6F3' : '#2F2D29', border: on ? '#2F2D29' : '#D9D6CF',
+        pick: function () { self.setState({ filter: f }); } };
+    });
+    return {
+      filters: filters,
+      cats: [
+        { name: 'Food', amt: '₹230', delta: '+12%', pct: 100 },
+        { name: 'Wants', amt: '₹200', delta: '−5%', pct: 87 },
+        { name: 'Utilities', amt: '₹50', delta: 'same', pct: 22 },
+        { name: 'Transport', amt: '₹20', delta: '−8%', pct: 9 }
+      ],
+      days: [
+        { title: 'Today', net: '−₹70', rows: [
+          { who: 'Fresh Mart', sub: 'Needs › Food › Groceries · HDFC UPI', amt: '−₹40', hasTag: false, tag: '' },
+          { who: 'Movie tickets', sub: 'Wants › Entertainment · Card', amt: '−₹30', hasTag: false, tag: '' } ] },
+        { title: 'Yesterday', net: '−₹85', rows: [
+          { who: 'Electricity bill', sub: 'Needs › Utilities · HDFC', amt: '−₹50', hasTag: false, tag: '' },
+          { who: 'Dinner out', sub: 'Needs › Food › Dining Out · Card', amt: '−₹35', hasTag: false, tag: '' } ] },
+        { title: '18 Nov', net: '+₹10', rows: [
+          { who: 'Clothing → Cabs & metro', sub: 'Smart Recovery · repays 1 Dec', amt: '₹20', hasTag: true, tag: 'INTERNAL' },
+          { who: 'Correction', sub: 'Reverses entry #1042 · Dining Out', amt: '+₹10', hasTag: true, tag: 'REVERSAL' } ] },
+        { title: '17 Nov', net: '−₹20', rows: [
+          { who: 'HDFC → Cash', sub: 'Moved between accounts · categories unchanged', amt: '₹50', hasTag: true, tag: 'TRANSFER' },
+          { who: 'Fuel', sub: 'Needs › Transport · Card', amt: '−₹20', hasTag: false, tag: '' } ] }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Richingness · Brand colours</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;700&amp;family=Geist+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#11150F}
+a{color:#A3C559}a:hover{color:#B4D077}
+</style>
+</helmet>
+<div style="width: 1440px; height: 860px; box-sizing: border-box; padding: 64px 48px; background: #11150F; color: #EEF3E3; font-family: 'Prompt', system-ui, sans-serif; display: flex; flex-direction: column; gap: 24px">
+
+  <header style="display: flex; flex-direction: column; gap: 10px; max-width: 860px">
+    <span style="font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #9CA88A">Brand · Colour</span>
+    <h1 style="margin: 0; font-size: 40px; font-weight: 700; letter-spacing: -0.02em">Four brand colours, five neutrals</h1>
+    <p style="margin: 0; font-size: 15px; line-height: 1.5; color: #9CA88A">A warm green-tinted white and black, the olive green, and one orange accent. The neutrals below are mixed from the same warm green.</p>
+  </header>
+
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px">
+    <sc-for list="{{ colors }}" as="c" hint-placeholder-count="4">
+      <article style="display: flex; flex-direction: column; gap: 12px">
+        <span style="height: 220px; border-radius: 22px; background: {{ c.hex }}; border: 1px solid {{ c.border }}; box-sizing: border-box; padding: 18px; display: flex; flex-direction: column; justify-content: space-between; color: {{ c.on }}">
+          <span style="font-size: 13px; font-weight: 500">{{ c.role }}</span>
+          <span style="font-size: 22px; font-weight: 700">{{ c.name }}</span>
+        </span>
+        <span style="display: flex; flex-direction: column; gap: 3px">
+          <span style="font-family: 'Geist Mono', monospace; font-size: 15px; font-weight: 500">{{ c.hex }}</span>
+          <span style="font-family: 'Geist Mono', monospace; font-size: 11px; color: #9CA88A">{{ c.rgb }}</span>
+        </span>
+        <span style="font-size: 13px; line-height: 1.5; color: #9CA88A">{{ c.use }}</span>
+      </article>
+    </sc-for>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 12px">
+    <span style="font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #9CA88A">Supporting neutrals · for text, cards and lines in the app</span>
+    <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px">
+      <sc-for list="{{ neutrals }}" as="n" hint-placeholder-count="5">
+        <article style="display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 16px; background: #171C14; border: 1px solid #2A2F25">
+          <span style="flex: none; width: 52px; height: 52px; border-radius: 12px; background: {{ n.hex }}; border: 1px solid #3A4130; box-sizing: border-box"></span>
+          <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+            <span style="font-size: 14px; font-weight: 500">{{ n.name }}</span>
+            <span style="font-family: 'Geist Mono', monospace; font-size: 11px; color: #9CA88A">{{ n.hex }} · {{ n.ratio }}</span>
+            <span style="font-size: 12px; line-height: 1.4; color: #9CA88A">{{ n.use }}</span>
+          </span>
+        </article>
+      </sc-for>
+    </div>
+  </div>
+
+  <div aria-hidden="true" style="display: flex; gap: 3px; height: 12px">
+    <span style="width: 62%; background: #11150F; border: 1px solid #2A2F25; box-sizing: border-box; border-radius: 6px 2px 2px 6px"></span>
+    <span style="width: 18%; background: #A3C559; border-radius: 2px"></span>
+    <span style="width: 15%; background: #EEF3E3; border-radius: 2px"></span>
+    <span style="flex: 1; background: #F58A1F; border-radius: 2px 6px 6px 2px"></span>
+  </div>
+  <span style="font-size: 12px; color: #9CA88A; margin-top: -18px">Rough share of a screen: black most of it, green for brand and actions, white for text, orange in small doses.</span>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":860}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { colors: [
+      { role: 'Background', name: 'Brand black', hex: '#11150F', rgb: 'RGB 17 21 15', on: '#EEF3E3', border: '#2A2F25',
+        use: 'Main background and the favicon R. Almost black, with a warm green tint.' },
+      { role: 'Primary', name: 'Olive green', hex: '#A3C559', rgb: 'RGB 163 197 89', on: '#11150F', border: '#A3C559',
+        use: 'The logo, main buttons, money left and brand moments. Labels on it are brand black.' },
+      { role: 'Light', name: 'Brand white', hex: '#EEF3E3', rgb: 'RGB 238 243 227', on: '#11150F', border: '#EEF3E3',
+        use: 'Text on dark and light backgrounds. Never pure white.' },
+      { role: 'Accent', name: 'Orange', hex: '#F58A1F', rgb: 'RGB 245 138 31', on: '#11150F', border: '#F58A1F',
+        use: 'The R bars, the i dot, the S’s in the slogan, and things that need a look: over budget, due soon. Small doses only.' }
+    ], neutrals: [
+      { name: 'Sage', hex: '#9CA88A', ratio: '7.4:1 on black', use: 'Secondary text, the slogan, captions.' },
+      { name: 'Sage dim', hex: '#848F75', ratio: '5.4:1 on black', use: 'Hints, timestamps, disabled labels.' },
+      { name: 'Surface', hex: '#171C14', ratio: 'cards', use: 'Cards, sheets and grouped rows.' },
+      { name: 'Line', hex: '#2A2F25', ratio: 'borders', use: 'Card borders and row dividers.' },
+      { name: 'Line strong', hex: '#3A4130', ratio: 'dividers', use: 'Outline buttons, the logo divider.' }
+    ] };
+  }
+}
+</script>
+</body>
+</html>

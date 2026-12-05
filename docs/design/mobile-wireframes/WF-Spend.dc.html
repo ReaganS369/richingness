@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Low-fi · Log a spend</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#F7F6F3}
+a{color:#2F2D29}a:hover{color:#000000}
+input::placeholder{color:#6E6A62}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 48px 20px 30px; background: #F7F6F3; color: #2F2D29; font-family: Geist, system-ui, sans-serif; display: flex; flex-direction: column; gap: 12px">
+  <header style="display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 8px">
+    <a href="Main.dc.html" aria-label="Close" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid #D9D6CF; background: #FFFFFF; box-sizing: border-box; display: flex; align-items: center; justify-content: center; text-decoration: none; font-size: 16px">✕</a>
+    <h1 style="margin: 0; text-align: center; font-size: 17px; font-weight: 600">Log a spend</h1>
+    <span style="height: 40px; display: flex; align-items: center; padding: 0 12px; border-radius: 10px; border: 1px solid #D9D6CF; background: #FFFFFF; font-size: 13px">Today ▾</span>
+  </header>
+  <span style="text-align: center; font-size: 52px; font-weight: 700; letter-spacing: -0.03em; padding: 8px 0 2px">₹20</span>
+  <section style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 14px; overflow: hidden">
+    <span style="min-height: 52px; padding: 6px 14px; display: flex; align-items: center; gap: 10px"><span style="flex: none; width: 28px; height: 28px; border-radius: 8px; background: #E8E6E0"></span><span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 11px; color: #6E6A62">Needs › Food</span><b style="font-size: 14px">Groceries</b></span><span style="color: #6E6A62">›</span></span>
+    <span style="min-height: 52px; padding: 6px 14px; border-top: 1px solid #F0EEE9; display: flex; align-items: center; gap: 10px"><span style="flex: none; width: 28px; height: 28px; border-radius: 8px; background: #E8E6E0"></span><span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 11px; color: #6E6A62">Paid with</span><b style="font-size: 14px">HDFC Savings · UPI</b></span><span style="color: #6E6A62">›</span></span>
+    <span style="min-height: 52px; padding: 6px 14px; border-top: 1px solid #F0EEE9; display: flex; align-items: center; gap: 10px"><span style="flex: none; width: 28px; height: 28px; border-radius: 8px; background: #E8E6E0"></span><span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><label for="wf-paidto" style="font-size: 11px; color: #6E6A62">Paid to</label><input id="wf-paidto" type="text" placeholder="Shop or person" style="border: 0; padding: 0; background: none; font-family: inherit; font-size: 14px; font-weight: 600; color: #2F2D29; outline: none"></span></span>
+  </section>
+  <section style="border: 1px dashed #A8A49B; border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px">
+    <span style="display: flex; justify-content: space-between; font-size: 12px"><span style="color: #6E6A62">Groceries left after this</span><b>₹30 of ₹150</b></span>
+    <span style="height: 6px; border-radius: 6px; background: #E8E6E0; display: flex"><span style="width: 67%; background: #A8A49B; border-radius: 6px 0 0 6px"></span><span style="width: 13%; background: #2F2D29"></span></span>
+  </section>
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: auto">
+    <sc-for list="{{ keys }}" as="k" hint-placeholder-count="12">
+      <button aria-label="{{ k.aria }}" style="height: 50px; border: 0; border-radius: 12px; background: #FFFFFF; color: #2F2D29; font-family: inherit; font-size: 20px; font-weight: 500">{{ k.label }}</button>
+    </sc-for>
+  </div>
+  <a href="Main.dc.html" style="height: 52px; border-radius: 14px; background: #2F2D29; color: #F7F6F3; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600; text-decoration: none">Log ₹20 spend</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { keys: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'].map(function (l) {
+      return { label: l, aria: l === '⌫' ? 'Delete' : (l === '.' ? 'Decimal point' : l) };
+    }) };
+  }
+}
+</script>
+</body>
+</html>

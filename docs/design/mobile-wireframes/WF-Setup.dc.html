@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Low-fi · Setup tour, categories</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#F7F6F3}
+a{color:#2F2D29}a:hover{color:#000000}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 48px 24px 36px; background: #F7F6F3; color: #2F2D29; font-family: Geist, system-ui, sans-serif; display: flex; flex-direction: column; gap: 14px">
+  <div style="display: flex; align-items: center; justify-content: space-between">
+    <a href="WF-Setup1.dc.html" style="min-height: 44px; display: flex; align-items: center; font-size: 14px; color: #6E6A62; text-decoration: none">‹ Back</a>
+    <a href="Main.dc.html" style="min-height: 44px; display: flex; align-items: center; font-size: 14px; color: #6E6A62">Skip tour</a>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <span style="font-size: 12px; font-weight: 600; color: #6E6A62">Step 2 of 4 · Categories</span>
+    <span aria-hidden="true" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px"><span style="height: 4px; border-radius: 4px; background: #2F2D29"></span><span style="height: 4px; border-radius: 4px; background: #2F2D29"></span><span style="height: 4px; border-radius: 4px; background: #D9D6CF"></span><span style="height: 4px; border-radius: 4px; background: #D9D6CF"></span></span>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <h1 style="margin: 0; font-size: 26px; font-weight: 700">Set up your categories</h1>
+    <p style="margin: 0; font-size: 14px; line-height: 1.5; color: #6E6A62">Pick a starting split. Every category can be renamed, grouped or resized later.</p>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <sc-for list="{{ templates }}" as="t" hint-placeholder-count="5">
+      <button onClick="{{ t.pick }}" aria-pressed="{{ t.on }}" style="width: 100%; box-sizing: border-box; min-height: 64px; padding: 10px 14px; border-radius: 14px; border: {{ t.border }}; background: #FFFFFF; color: #2F2D29; font-family: inherit; text-align: left; display: flex; align-items: center; gap: 12px; cursor: pointer">
+        <span aria-hidden="true" style="flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2px solid #2F2D29; box-sizing: border-box; display: flex; align-items: center; justify-content: center"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{ t.dot }}"></span></span>
+        <span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">{{ t.name }}</span><span style="font-size: 12px; color: #6E6A62">{{ t.split }}</span></span>
+      </button>
+    </sc-for>
+  </div>
+  <a href="WF-Setup3.dc.html" style="margin-top: auto; height: 52px; border-radius: 14px; background: #2F2D29; color: #F7F6F3; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600; text-decoration: none">Continue to step 3</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { pick: 0 };
+  }
+  renderVals() {
+    var self = this;
+    var list = [
+      ['50/30/20 Rule', 'Needs 50 · Wants 30 · Savings 20'],
+      ['Strict zero-based', 'Fixed 45 · Flexible 25 · Debt 20 · Buffer 10'],
+      ['Freelancer variable', 'Operating 35 · Tax 25 · Pay 30 · Emergency 10'],
+      ['FIRE aggressive', 'Index 50 · Essentials 35 · Safety 10 · Joy 5'],
+      ['60/20/20 Comfort', 'Essentials 60 · Goals 20 · Fun 20']
+    ];
+    return { templates: list.map(function (t, i) {
+      var on = i === self.state.pick;
+      return { name: t[0], split: t[1], on: on, border: on ? '2px solid #2F2D29' : '1px solid #D9D6CF', dot: on ? '#2F2D29' : 'transparent',
+        pick: function () { self.setState({ pick: i }); } };
+    }) };
+  }
+}
+</script>
+</body>
+</html>

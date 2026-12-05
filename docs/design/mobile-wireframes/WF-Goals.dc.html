@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Low-fi · Goals</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#F7F6F3}
+a{color:#2F2D29}a:hover{color:#000000}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F7F6F3; color: #2F2D29; font-family: Geist, system-ui, sans-serif">
+  <main style="position: absolute; top: 0; left: 0; right: 0; bottom: 84px; box-sizing: border-box; padding: 48px 20px 20px; display: flex; flex-direction: column; gap: 12px; overflow: hidden">
+    <a href="Main.dc.html" style="align-self: flex-start; min-height: 44px; display: flex; align-items: center; font-size: 14px; color: #6E6A62; text-decoration: none">‹ Home</a>
+    <header style="display: flex; align-items: center; justify-content: space-between">
+      <h1 style="margin: 0; font-size: 24px; font-weight: 600">Goals</h1>
+      <button style="height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid #2F2D29; background: #FFFFFF; color: #2F2D29; font-family: inherit; font-size: 13px; font-weight: 600">+ Add</button>
+    </header>
+    <section style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 16px; padding: 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+      <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #6E6A62">Going to goals</span><b style="font-size: 20px">₹250/mo</b></span>
+      <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #6E6A62">On track</span><b style="font-size: 20px">2 of 3</b></span>
+    </section>
+    <sc-for list="{{ goals }}" as="g" hint-placeholder-count="3">
+      <section style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
+        <span style="display: flex; align-items: center; gap: 8px">
+          <span aria-hidden="true" style="flex: none; width: 28px; height: 28px; border-radius: 8px; background: #E8E6E0"></span>
+          <b style="flex: 1; font-size: 15px">{{ g.name }}</b>
+          <span style="font-size: 10px; font-weight: 700; letter-spacing: 0.04em; border: 1px solid {{ g.tagBorder }}; color: {{ g.tagFg }}; border-radius: 4px; padding: 2px 5px">{{ g.tag }}</span>
+        </span>
+        <span style="display: flex; justify-content: space-between; font-size: 13px"><b>{{ g.saved }}</b><span style="color: #6E6A62">of {{ g.target }}</span></span>
+        <span style="height: 6px; border-radius: 6px; background: #E8E6E0; display: flex"><span style="width: {{ g.pct }}%; background: #2F2D29; border-radius: 6px"></span></span>
+        <span style="display: flex; align-items: center; gap: 8px">
+          <span style="flex: 1; font-size: 12px; line-height: 1.4; color: #6E6A62">{{ g.meta }}</span>
+          <sc-if value="{{ g.unfunded }}" hint-placeholder-val="{{ false }}">
+            <a href="WF-Assign.dc.html" style="flex: none; min-height: 36px; display: flex; align-items: center; padding: 0 12px; border: 1px solid #2F2D29; border-radius: 10px; font-size: 12px; font-weight: 600; text-decoration: none">Add to plan</a>
+          </sc-if>
+        </span>
+      </section>
+    </sc-for>
+  </main>
+  <div style="position: absolute; left: 0; right: 0; bottom: 0">
+    <dc-import name="WF-TabBar" active="home" hint-size="390px,84px"></dc-import>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    function goal(name, saved, target, pct, meta, unfunded) {
+      return { name: name, saved: saved, target: target, pct: pct, meta: meta, unfunded: unfunded,
+        tag: unfunded ? 'NOT FUNDED' : 'ON TRACK', tagBorder: unfunded ? '#2F2D29' : '#6E6A62', tagFg: unfunded ? '#2F2D29' : '#6E6A62' };
+    }
+    return { goals: [
+      goal('Emergency Fund', '₹600', '₹1,000', 60, 'By Mar 2027 · ₹100 a month from Savings › Emergency Fund', false),
+      goal('Goa trip', '₹200', '₹650', 31, 'By Feb 2027 · ₹150 a month from Wants › Travel', false),
+      goal('Car upgrade', '₹500', '₹2,000', 25, 'By Feb 2028 · needs ₹100 a month', true)
+    ] };
+  }
+}
+</script>
+</body>
+</html>

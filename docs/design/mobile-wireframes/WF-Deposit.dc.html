@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Low-fi · Add income</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#F7F6F3}
+a{color:#2F2D29}a:hover{color:#000000}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 48px 20px 30px; background: #F7F6F3; color: #2F2D29; font-family: Geist, system-ui, sans-serif; display: flex; flex-direction: column; gap: 14px">
+  <header style="display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 8px">
+    <a href="Main.dc.html" aria-label="Close" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid #D9D6CF; background: #FFFFFF; box-sizing: border-box; display: flex; align-items: center; justify-content: center; text-decoration: none; font-size: 16px">✕</a>
+    <h1 style="margin: 0; text-align: center; font-size: 17px; font-weight: 600">Add income</h1>
+    <span></span>
+  </header>
+  <span style="text-align: center; font-size: 52px; font-weight: 700; letter-spacing: -0.03em; padding: 16px 0 8px">₹100</span>
+  <section style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 14px; overflow: hidden">
+    <sc-for list="{{ rows }}" as="r" hint-placeholder-count="4">
+      <span style="min-height: 54px; padding: 6px 14px; border-top: 1px solid #F0EEE9; display: flex; align-items: center; gap: 10px"><span style="flex: none; width: 28px; height: 28px; border-radius: 8px; background: #E8E6E0"></span><span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 11px; color: #6E6A62">{{ r.label }}</span><b style="font-size: 14px">{{ r.value }}</b></span><span style="color: #6E6A62">›</span></span>
+    </sc-for>
+  </section>
+  <section style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 14px; padding: 12px 14px; display: flex; align-items: center; gap: 12px">
+    <span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><b style="font-size: 14px">Repeats every month</b><span style="font-size: 12px; color: #6E6A62">Auto-split with your 50/30/20 template</span></span>
+    <button onClick="{{ toggle }}" role="switch" aria-checked="{{ on }}" aria-label="Repeats every month" style="flex: none; width: 52px; height: 32px; border-radius: 999px; border: 0; padding: 3px; background: {{ trackBg }}; display: flex; justify-content: {{ justify }}; cursor: pointer"><span style="width: 26px; height: 26px; border-radius: 50%; background: #FFFFFF"></span></button>
+  </section>
+  <span style="font-size: 13px; line-height: 1.5; color: #6E6A62; padding: 0 4px">Next, you'll choose which categories this ₹100 goes into.</span>
+  <a href="WF-Assign.dc.html" style="margin-top: auto; height: 52px; border-radius: 14px; background: #2F2D29; color: #F7F6F3; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600; text-decoration: none">Next: plan this income</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { on: false };
+  }
+  renderVals() {
+    var self = this;
+    var on = this.state.on;
+    return {
+      rows: [
+        { label: 'Deposit to', value: 'HDFC Savings' },
+        { label: 'Source', value: 'Freelance' },
+        { label: 'Date', value: 'Today, 23 Nov' },
+        { label: 'Note', value: 'Client payment' }
+      ],
+      on: on, trackBg: on ? '#2F2D29' : '#D9D6CF', justify: on ? 'flex-end' : 'flex-start',
+      toggle: function () { self.setState({ on: !self.state.on }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

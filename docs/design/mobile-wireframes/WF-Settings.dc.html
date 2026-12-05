@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Low-fi · Settings</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#F7F6F3}
+a{color:#2F2D29}a:hover{color:#000000}
+</style>
+</helmet>
+<div style="width: 390px; height: 1020px; position: relative; overflow: hidden; background: #F7F6F3; color: #2F2D29; font-family: Geist, system-ui, sans-serif">
+  <main style="box-sizing: border-box; padding: 56px 20px 110px; display: flex; flex-direction: column; gap: 12px">
+    <h1 style="margin: 0; font-size: 24px; font-weight: 600">Settings</h1>
+
+    <section style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 16px; padding: 14px; display: flex; align-items: center; gap: 12px">
+      <span style="flex: none; width: 44px; height: 44px; border-radius: 50%; background: #E8E6E0"></span>
+      <span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><b style="font-size: 15px">Guest</b><span style="font-size: 12px; color: #6E6A62">Everything stays on this device</span></span>
+      <button style="height: 40px; padding: 0 12px; border-radius: 10px; border: 0; background: #2F2D29; color: #F7F6F3; font-family: inherit; font-size: 12px; font-weight: 600">Turn on sync</button>
+    </section>
+
+    <sc-for list="{{ sections }}" as="s" hint-placeholder-count="3">
+      <section style="display: flex; flex-direction: column">
+        <span style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #6E6A62; padding: 4px 2px 6px">{{ s.title }}</span>
+        <div style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 14px; overflow: hidden">
+          <sc-for list="{{ s.rows }}" as="r" hint-placeholder-count="3">
+            <a href="{{ r.href }}" style="min-height: 48px; padding: 4px 14px; display: flex; align-items: center; gap: 10px; border-top: 1px solid #F0EEE9; text-decoration: none">
+              <span style="flex: 1; display: flex; flex-direction: column; gap: 1px"><span style="font-size: 14px">{{ r.label }}</span><span style="font-size: 11px; color: #6E6A62">{{ r.hint }}</span></span>
+              <span style="font-size: 12px; color: #6E6A62">{{ r.value }}</span>
+              <span style="color: #6E6A62">›</span>
+            </a>
+          </sc-for>
+        </div>
+      </section>
+    </sc-for>
+    <button style="align-self: center; min-height: 44px; border: 0; background: none; color: #6E6A62; font-family: inherit; font-size: 13px; font-weight: 500; text-decoration: underline">Sign out</button>
+  </main>
+  <div style="position: absolute; left: 0; right: 0; bottom: 0">
+    <dc-import name="WF-TabBar" active="settings" hint-size="390px,84px"></dc-import>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1020}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { sections: [
+      { title: 'Money setup', rows: [
+        { label: 'Accounts', hint: 'Add, rename, archive', value: '5', href: 'WF-Accounts.dc.html' },
+        { label: 'Categories', hint: 'Groups, limits, priority', value: '13', href: 'WF-Categories.dc.html' },
+        { label: 'Budget template', hint: 'How new income is split', value: '50/30/20', href: '#' },
+        { label: 'Bills & recurring', hint: 'Income rules, EMIs, subscriptions', value: '6', href: 'WF-Recurring.dc.html' },
+        { label: 'Borrowing & repayments', hint: 'Money borrowed between categories', value: '₹70', href: 'WF-Borrowed.dc.html' },
+        { label: 'Goals', hint: 'Targets and monthly amounts', value: '3', href: 'WF-Goals.dc.html' } ] },
+      { title: 'Preferences', rows: [
+        { label: 'Currency', hint: '', value: 'INR ₹', href: '#' },
+        { label: 'Theme', hint: '', value: 'System', href: '#' },
+        { label: 'Reminders', hint: 'Bills, limits, repayments', value: 'On', href: '#' } ] },
+      { title: 'Data & privacy', rows: [
+        { label: 'Backup & import', hint: 'Export, restore, CSV', value: '', href: '#' },
+        { label: 'Local data', hint: 'Stored on this device', value: '', href: '#' } ] }
+    ] };
+  }
+}
+</script>
+</body>
+</html>

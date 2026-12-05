@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Richingness · Type system</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Parkinsans:wght@400;500;600;700&amp;family=Red+Hat+Text:wght@400;500;600&amp;family=Prompt:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#11150F}
+a{color:#A3C559}a:hover{color:#B4D077}
+</style>
+</helmet>
+<div style="width: 1440px; height: 960px; box-sizing: border-box; padding: 64px 48px; background: #11150F; color: #EEF3E3; font-family: 'Red Hat Text', 'Prompt', sans-serif; display: flex; flex-direction: column; gap: 28px">
+
+  <header style="display: flex; align-items: flex-end; justify-content: space-between; gap: 40px">
+    <div style="display: flex; flex-direction: column; gap: 10px; max-width: 760px">
+      <span style="font-family: 'Prompt', sans-serif; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #848F75">Brand · Type system</span>
+      <h1 style="margin: 0; font-family: 'Parkinsans', sans-serif; font-size: 40px; font-weight: 700; letter-spacing: -0.02em">Three fonts, three jobs</h1>
+      <p style="margin: 0; font-size: 16px; line-height: 1.55; color: #9CA88A; text-wrap: pretty">Prompt carries the logo, the slogan, money and actions. Parkinsans sets the titles, Red Hat Text does the reading.</p>
+    </div>
+    <span role="img" aria-label="Richingness. Split. Spend. Save." style="display: inline-flex; align-items: flex-start"><span style="font-family: 'Prompt', sans-serif; font-weight: 700; letter-spacing: -0.015em; font-size: 44px; line-height: 1; white-space: nowrap; color: #A3C559"><img src="./assets/5961c60c15271b89eb51b443446a067c.png" alt="" style="height: 1.06em; width: auto; vertical-align: baseline; margin-right: 0.02em"><span>ich</span><span style="position: relative; display: inline-block; color: #F58A1F">i<span aria-hidden="true" style="position: absolute; left: 0; top: 0; color: #A3C559; -webkit-text-stroke: 0.012em #A3C559">ı</span></span><span>ngness</span></span><span aria-hidden="true" style="flex: none; width: 1px; height: 46.6px; margin: 0 13.2px; background: #3A4130"></span><span aria-hidden="true" style="display: flex; flex-direction: column; justify-content: space-between; height: 49.8px; margin-top: -1.3px; font-family: 'Prompt', sans-serif; font-weight: 500; text-transform: uppercase; color: #9CA88A"><span style="display: block; font-size: 11.0px; line-height: 1; letter-spacing: 3.6px; margin-right: -3.6px; white-space: nowrap"><span style="color: #F58A1F">S</span><span style="font-size: 7.9px">plit</span></span><span style="display: block; font-size: 11.0px; line-height: 1; letter-spacing: 3.6px; margin-right: -3.6px; white-space: nowrap"><span style="color: #F58A1F">S</span><span style="font-size: 7.9px">pend</span></span><span style="display: block; font-size: 11.0px; line-height: 1; letter-spacing: 3.6px; margin-right: -3.6px; white-space: nowrap"><span style="color: #F58A1F">S</span><span style="font-size: 7.9px">ave</span></span></span></span>
+  </header>
+
+  <div style="display: grid; grid-template-columns: 1.25fr 1fr; gap: 24px; align-items: start">
+
+    <div style="display: flex; flex-direction: column; gap: 16px">
+      <section aria-label="Parkinsans" style="background: #171C14; border: 1px solid #2A2F25; border-radius: 20px; padding: 22px 24px; display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 20px; align-items: center">
+        <span style="display: flex; flex-direction: column; gap: 4px">
+          <span style="font-family: 'Prompt', sans-serif; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #A3C559">Titles &amp; headings</span>
+          <span style="font-family: 'Parkinsans', sans-serif; font-size: 22px; font-weight: 700">Parkinsans</span>
+          <span style="font-size: 13px; color: #9CA88A">Bold 700 · Semibold 600</span>
+        </span>
+        <span style="display: flex; flex-direction: column; gap: 6px">
+          <span style="font-family: 'Parkinsans', sans-serif; font-size: 34px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1">November budget</span>
+          <span style="font-family: 'Parkinsans', sans-serif; font-size: 20px; font-weight: 600; letter-spacing: -0.01em">Needs · Food · Groceries</span>
+        </span>
+      </section>
+
+      <section aria-label="Red Hat Text" style="background: #171C14; border: 1px solid #2A2F25; border-radius: 20px; padding: 22px 24px; display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 20px; align-items: center">
+        <span style="display: flex; flex-direction: column; gap: 4px">
+          <span style="font-family: 'Prompt', sans-serif; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #A3C559">Body &amp; labels</span>
+          <span style="font-family: 'Red Hat Text', sans-serif; font-size: 22px; font-weight: 600">Red Hat Text</span>
+          <span style="font-size: 13px; color: #9CA88A">Regular 400 · Medium 500</span>
+        </span>
+        <span style="display: flex; flex-direction: column; gap: 8px">
+          <span style="font-size: 16px; line-height: 1.55">Every rupee gets a job the moment it arrives. Overspend in one category? Borrow from another and pay it back later, on your terms.</span>
+          <span style="font-size: 13px; font-weight: 500; color: #9CA88A">Ready to assign · Paid with HDFC · Due 10 Dec</span>
+        </span>
+      </section>
+
+      <section aria-label="Prompt" style="background: #171C14; border: 1px solid #2A2F25; border-radius: 20px; padding: 22px 24px; display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 20px; align-items: center">
+        <span style="display: flex; flex-direction: column; gap: 4px">
+          <span style="font-family: 'Prompt', sans-serif; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #A3C559">Logo, slogan, money &amp; buttons</span>
+          <span style="font-family: 'Prompt', sans-serif; font-size: 22px; font-weight: 600">Prompt</span>
+          <span style="font-size: 13px; color: #9CA88A">Medium 500 · Semibold 600</span>
+        </span>
+        <span style="display: flex; flex-direction: column; gap: 12px">
+          <span style="font-family: 'Prompt', sans-serif; font-size: 38px; font-weight: 600; letter-spacing: -0.01em; line-height: 1">₹12,48,590.50</span>
+          <span style="display: flex; gap: 10px">
+            <span style="height: 44px; display: flex; align-items: center; padding: 0 18px; border-radius: 12px; background: #A3C559; color: #11150F; font-family: 'Prompt', sans-serif; font-size: 15px; font-weight: 600">Spend ₹640</span>
+            <span style="height: 44px; display: flex; align-items: center; padding: 0 18px; border-radius: 12px; border: 1px solid #3A4130; color: #EEF3E3; font-family: 'Prompt', sans-serif; font-size: 15px; font-weight: 500">Cancel</span>
+          </span>
+        </span>
+      </section>
+    </div>
+
+    <section aria-label="Applied sample" style="background: #171C14; border: 1px solid #2A2F25; border-radius: 24px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+      <span style="font-family: 'Prompt', sans-serif; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #848F75">All three together</span>
+      <span style="font-family: 'Parkinsans', sans-serif; font-size: 26px; font-weight: 700; letter-spacing: -0.015em">November budget</span>
+      <span style="font-size: 15px; line-height: 1.55; color: #9CA88A">You've spent ₹48,730 of ₹94,500. Dining Out is ₹1,240 over, and Gadgets has room to cover it.</span>
+      <div style="background: #11150F; border-radius: 14px; padding: 4px 14px; display: flex; flex-direction: column">
+        <sc-for list="{{ rows }}" as="r" hint-placeholder-count="5">
+          <span style="min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: {{ r.border }}">
+            <span style="display: flex; flex-direction: column; gap: 1px"><span style="font-size: 14px; font-weight: 500">{{ r.name }}</span><span style="font-size: 12px; color: #848F75">{{ r.sub }}</span></span>
+            <span style="font-family: 'Prompt', sans-serif; font-size: 15px; font-weight: 500; color: {{ r.color }}; text-align: right">{{ r.amt }}</span>
+          </span>
+        </sc-for>
+      </div>
+      <span style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+        <span style="height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 12px; background: #A3C559; color: #11150F; font-family: 'Prompt', sans-serif; font-size: 15px; font-weight: 600">Cover from Gadgets</span>
+        <span style="height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 12px; border: 1px solid #3A4130; font-family: 'Prompt', sans-serif; font-size: 15px; font-weight: 500">Later</span>
+      </span>
+      <div style="border-top: 1px solid #2A2F25; padding-top: 14px; display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 6px 16px; font-size: 12px; color: #9CA88A">
+        <sc-for list="{{ spec }}" as="s" hint-placeholder-count="8">
+          <span style="font-weight: 600; color: #EEF3E3">{{ s.role }}</span><span>{{ s.font }}</span><span style="font-family: 'Prompt', sans-serif">{{ s.size }}</span>
+        </sc-for>
+      </div>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      rows: [
+        { name: 'Groceries', sub: 'Needs · Food', amt: '₹1,820.00 left', color: '#EEF3E3', border: '0' },
+        { name: 'Dining Out', sub: 'Needs · Food', amt: '₹1,240.00 over', color: '#F58A1F', border: '1px solid #2A2F25' },
+        { name: 'Fuel', sub: 'Needs · Transport', amt: '₹1,140.00 left', color: '#EEF3E3', border: '1px solid #2A2F25' },
+        { name: 'Gadgets', sub: 'Wants · Shopping', amt: '₹6,800.00 left', color: '#A3C559', border: '1px solid #2A2F25' }
+      ],
+      spec: [
+        { role: 'Logo', font: 'Prompt 700', size: 'R mark + ichingness, green · orange i dot' },
+        { role: 'Slogan', font: 'Prompt 500', size: 'Caps · big S in orange · wide spacing' },
+        { role: 'Title', font: 'Parkinsans 700', size: '28 / 34' },
+        { role: 'Heading', font: 'Parkinsans 600', size: '20 / 26' },
+        { role: 'Body', font: 'Red Hat Text 400', size: '15 / 22' },
+        { role: 'Label', font: 'Red Hat Text 500', size: '13 / 18' },
+        { role: 'Amounts', font: 'Prompt 500–600', size: '14 to 40' },
+        { role: 'Buttons', font: 'Prompt 600', size: '15 / 20' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

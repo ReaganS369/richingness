@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Low-fi · Setup tour, income</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#F7F6F3}
+a{color:#2F2D29}a:hover{color:#000000}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 48px 24px 36px; background: #F7F6F3; color: #2F2D29; font-family: Geist, system-ui, sans-serif; display: flex; flex-direction: column; gap: 14px">
+  <div style="display: flex; align-items: center; justify-content: space-between">
+    <a href="WF-Setup.dc.html" style="min-height: 44px; display: flex; align-items: center; font-size: 14px; color: #6E6A62; text-decoration: none">‹ Back</a>
+    <a href="Main.dc.html" style="min-height: 44px; display: flex; align-items: center; font-size: 14px; color: #6E6A62">Skip tour</a>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <span style="font-size: 12px; font-weight: 600; color: #6E6A62">Step 3 of 4 · Income</span>
+    <span aria-hidden="true" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px"><span style="height: 4px; border-radius: 4px; background: #2F2D29"></span><span style="height: 4px; border-radius: 4px; background: #2F2D29"></span><span style="height: 4px; border-radius: 4px; background: #2F2D29"></span><span style="height: 4px; border-radius: 4px; background: #D9D6CF"></span></span>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <h1 style="margin: 0; font-size: 26px; font-weight: 700">When does money come in?</h1>
+    <p style="margin: 0; font-size: 14px; line-height: 1.5; color: #6E6A62">On payday we split it into your categories for you.</p>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <label for="wf-pay" style="font-size: 13px; font-weight: 500; color: #6E6A62">Monthly take-home pay</label>
+    <input id="wf-pay" type="text" inputmode="decimal" value="₹1,500" style="height: 56px; box-sizing: border-box; padding: 0 16px; border-radius: 14px; border: 2px solid #2F2D29; background: #FFFFFF; color: #2F2D29; font-family: inherit; font-size: 22px; font-weight: 600; outline: none">
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <span id="wf-payday" style="font-size: 13px; font-weight: 500; color: #6E6A62">Payday</span>
+    <div role="group" aria-labelledby="wf-payday" style="display: flex; gap: 6px; flex-wrap: wrap">
+      <sc-for list="{{ days }}" as="d" hint-placeholder-count="3">
+        <button onClick="{{ d.pick }}" aria-pressed="{{ d.on }}" style="height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid {{ d.border }}; background: {{ d.bg }}; color: {{ d.fg }}; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer">{{ d.label }}</button>
+      </sc-for>
+    </div>
+  </div>
+  <section aria-label="Split preview" style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px">
+    <span style="display: flex; justify-content: space-between; align-items: baseline"><b style="font-size: 14px">Your 50/30/20 split</b><span style="font-size: 12px; color: #6E6A62">from step 2</span></span>
+    <span aria-hidden="true" style="height: 8px; border-radius: 8px; overflow: hidden; display: flex; gap: 2px"><span style="width: 50%; background: #2F2D29"></span><span style="width: 30%; background: #6E6A62"></span><span style="width: 20%; background: #A8A49B"></span></span>
+    <span style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+      <span style="display: flex; flex-direction: column; gap: 1px"><span style="font-size: 11px; color: #6E6A62">Needs</span><b style="font-size: 14px">₹750</b></span>
+      <span style="display: flex; flex-direction: column; gap: 1px"><span style="font-size: 11px; color: #6E6A62">Wants</span><b style="font-size: 14px">₹450</b></span>
+      <span style="display: flex; flex-direction: column; gap: 1px"><span style="font-size: 11px; color: #6E6A62">Savings</span><b style="font-size: 14px">₹300</b></span>
+    </span>
+  </section>
+  <section style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 14px; padding: 12px 14px; display: flex; align-items: center; gap: 12px">
+    <span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><b style="font-size: 14px">Split it automatically</b><span style="font-size: 12px; color: #6E6A62">Or plan it yourself each payday</span></span>
+    <button onClick="{{ toggle }}" role="switch" aria-checked="{{ auto }}" aria-label="Split it automatically" style="flex: none; width: 52px; height: 32px; border-radius: 999px; border: 0; padding: 3px; background: {{ trackBg }}; display: flex; justify-content: {{ justify }}; cursor: pointer"><span style="width: 26px; height: 26px; border-radius: 50%; background: #FFFFFF"></span></button>
+  </section>
+  <a href="WF-Setup4.dc.html" style="margin-top: auto; height: 52px; border-radius: 14px; background: #2F2D29; color: #F7F6F3; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600; text-decoration: none">Continue to step 4</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { day: 'first', auto: true };
+  }
+  renderVals() {
+    var self = this;
+    var auto = this.state.auto;
+    return {
+      days: [['first', '1st of the month'], ['last', 'Last working day'], ['other', 'Another date']].map(function (d) {
+        var on = d[0] === self.state.day;
+        return { label: d[1], on: on, bg: on ? '#2F2D29' : '#FFFFFF', fg: on ? '#F7F6F3' : '#2F2D29', border: on ? '#2F2D29' : '#D9D6CF',
+          pick: function () { self.setState({ day: d[0] }); } };
+      }),
+      auto: auto, trackBg: auto ? '#2F2D29' : '#D9D6CF', justify: auto ? 'flex-end' : 'flex-start',
+      toggle: function () { self.setState({ auto: !self.state.auto }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

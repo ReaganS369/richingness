@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Low-fi · Transfer</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#F7F6F3}
+a{color:#2F2D29}a:hover{color:#000000}
+input::placeholder{color:#6E6A62}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 48px 20px 30px; background: #F7F6F3; color: #2F2D29; font-family: Geist, system-ui, sans-serif; display: flex; flex-direction: column; gap: 14px">
+  <header style="display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 8px">
+    <a href="Main.dc.html" aria-label="Close" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid #D9D6CF; background: #FFFFFF; box-sizing: border-box; display: flex; align-items: center; justify-content: center; text-decoration: none; font-size: 16px">✕</a>
+    <h1 style="margin: 0; text-align: center; font-size: 17px; font-weight: 600">Move between accounts</h1>
+    <span></span>
+  </header>
+  <div style="display: flex; flex-direction: column; gap: 6px; position: relative">
+    <span style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 14px; padding: 12px 14px; display: flex; align-items: center; gap: 10px"><span style="flex: none; width: 32px; height: 32px; border-radius: 9px; background: #E8E6E0"></span><span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 11px; color: #6E6A62">From</span><b style="font-size: 15px">HDFC Savings</b></span><span style="font-size: 13px; color: #6E6A62">₹655</span></span>
+    <span style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 14px; padding: 12px 14px; display: flex; align-items: center; gap: 10px"><span style="flex: none; width: 32px; height: 32px; border-radius: 9px; background: #E8E6E0"></span><span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 11px; color: #6E6A62">To</span><b style="font-size: 15px">Cash</b></span><span style="font-size: 13px; color: #6E6A62">₹100</span></span>
+    <button aria-label="Swap accounts" style="position: absolute; right: 70px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 50%; border: 1px solid #D9D6CF; background: #F7F6F3; color: #2F2D29; font-family: inherit; font-size: 16px">⇅</button>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <label for="wf-tamt" style="font-size: 13px; font-weight: 500; color: #6E6A62">Amount</label>
+    <input id="wf-tamt" type="text" value="₹50" style="height: 56px; box-sizing: border-box; padding: 0 16px; border-radius: 14px; border: 2px solid #2F2D29; background: #FFFFFF; color: #2F2D29; font-family: inherit; font-size: 22px; font-weight: 600; outline: none">
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <label for="wf-tnote" style="font-size: 13px; font-weight: 500; color: #6E6A62">Note</label>
+    <input id="wf-tnote" type="text" placeholder="Optional" style="height: 48px; box-sizing: border-box; padding: 0 16px; border-radius: 14px; border: 1px solid #D9D6CF; background: #FFFFFF; color: #2F2D29; font-family: inherit; font-size: 15px; outline: none">
+  </div>
+  <span style="border: 1px dashed #A8A49B; border-radius: 12px; padding: 10px 12px; font-size: 13px; line-height: 1.5; color: #6E6A62">Like taking cash out at an ATM. Your total balance and categories stay the same.</span>
+  <a href="Main.dc.html" style="margin-top: auto; height: 52px; border-radius: 14px; background: #2F2D29; color: #F7F6F3; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600; text-decoration: none">Move ₹50</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

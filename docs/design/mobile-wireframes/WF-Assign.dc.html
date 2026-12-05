@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Low-fi · Plan your income</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#F7F6F3}
+a{color:#2F2D29}a:hover{color:#000000}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 48px 20px 30px; background: #F7F6F3; color: #2F2D29; font-family: Geist, system-ui, sans-serif; display: flex; flex-direction: column; gap: 12px">
+  <a href="WF-Deposit.dc.html" style="align-self: flex-start; min-height: 44px; display: flex; align-items: center; font-size: 14px; color: #6E6A62; text-decoration: none">‹ Back</a>
+  <div style="display: flex; flex-direction: column; gap: 4px">
+    <h1 style="margin: 0; font-size: 24px; font-weight: 600">Plan your income</h1>
+    <span style="font-size: 13px; color: #6E6A62">Choose which categories the new money goes into.</span>
+  </div>
+  <section style="background: #2F2D29; color: #F7F6F3; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
+    <span style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 13px">Left to plan</span><b style="font-size: 20px">{{ leftText }}</b></span>
+    <span style="height: 4px; border-radius: 4px; background: #6E6A62; display: flex"><span style="width: {{ pct }}%; background: #F7F6F3; border-radius: 4px"></span></span>
+    <span style="font-size: 11px; color: #D9D6CF">{{ plannedText }}</span>
+  </section>
+  <div role="group" aria-label="Quick plans" style="display: flex; gap: 6px; flex-wrap: wrap">
+    <sc-for list="{{ presets }}" as="p" hint-placeholder-count="3">
+      <button onClick="{{ p.pick }}" aria-pressed="{{ p.on }}" style="height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid {{ p.border }}; background: {{ p.bg }}; color: {{ p.fg }}; font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer">{{ p.label }}</button>
+    </sc-for>
+  </div>
+  <sc-for list="{{ groups }}" as="g" hint-placeholder-count="3">
+    <section style="display: flex; flex-direction: column">
+      <span style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #6E6A62; padding: 4px 2px 6px">{{ g.title }}</span>
+      <div style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 14px; overflow: hidden">
+        <sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="2">
+          <span style="min-height: 50px; padding: 6px 10px 6px 14px; border-top: 1px solid #F0EEE9; display: flex; align-items: center; gap: 10px">
+            <span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 500">{{ r.name }}</span><span style="font-size: 11px; color: #6E6A62">{{ r.sub }}</span></span>
+            <span style="width: 104px; height: 36px; box-sizing: border-box; border-radius: 10px; border: 1px solid {{ r.border }}; background: #F7F6F3; display: flex; align-items: center; justify-content: flex-end; padding: 0 10px; font-size: 14px; font-weight: 600">{{ r.amt }}</span>
+          </span>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+  <a href="Main.dc.html" style="margin-top: auto; height: 52px; border-radius: 14px; background: #2F2D29; color: #F7F6F3; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600; text-decoration: none">{{ cta }}</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { preset: 'none' };
+  }
+
+  inr(n) {
+    var s = Math.abs(Math.round(n)).toString();
+    var last3 = s.slice(-3), rest = s.slice(0, -3);
+    if (rest) last3 = ',' + last3;
+    return '₹' + rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + last3;
+  }
+
+  renderVals() {
+    var self = this;
+    var total = 100, before = 1500, income = 1600;
+    var plans = {
+      none: { groceries: 0, dining: 0, gadgets: 0, emergency: 0 },
+      split: { groceries: 50, dining: 0, gadgets: 30, emergency: 20 },
+      cover: { groceries: 0, dining: 30, gadgets: 0, emergency: 70 },
+      clear: { groceries: 0, dining: 0, gadgets: 0, emergency: 0 }
+    };
+    var a = plans[this.state.preset];
+    var used = a.groceries + a.dining + a.gadgets + a.emergency;
+    var left = total - used;
+    function row(name, sub, v) {
+      return { name: name, sub: sub, amt: self.inr(v), border: v > 0 ? '#2F2D29' : '#D9D6CF' };
+    }
+    var presets = [['split', 'Split 50/30/20'], ['cover', 'Cover overspending first'], ['clear', 'Clear']].map(function (p) {
+      var on = p[0] === self.state.preset;
+      return { label: p[1], on: on, bg: on ? '#2F2D29' : '#FFFFFF', fg: on ? '#F7F6F3' : '#2F2D29', border: on ? '#2F2D29' : '#D9D6CF',
+        pick: function () { self.setState({ preset: p[0] }); } };
+    });
+    return {
+      leftText: this.inr(left),
+      pct: Math.round((before + used) / income * 100),
+      plannedText: this.inr(before + used) + ' of ' + this.inr(income) + ' planned this month',
+      presets: presets,
+      cta: left === 0 ? 'Done' : 'Save · ' + this.inr(left) + ' left to plan',
+      groups: [
+        { title: 'Needs', rows: [
+          row('Groceries', 'Needs › Food · ₹50 left', a.groceries),
+          row('Dining Out', 'Needs › Food · ₹30 over', a.dining) ] },
+        { title: 'Wants', rows: [
+          row('Gadgets', 'Wants › Shopping · ₹100 left', a.gadgets) ] },
+        { title: 'Savings', rows: [
+          row('Emergency Fund', 'Goal ₹600 of ₹1,000', a.emergency) ] }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

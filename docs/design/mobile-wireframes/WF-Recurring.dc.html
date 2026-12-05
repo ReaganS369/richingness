@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Low-fi · Bills and recurring</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#F7F6F3}
+a{color:#2F2D29}a:hover{color:#000000}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F7F6F3; color: #2F2D29; font-family: Geist, system-ui, sans-serif">
+  <main style="position: absolute; top: 0; left: 0; right: 0; bottom: 84px; box-sizing: border-box; padding: 48px 20px 20px; display: flex; flex-direction: column; gap: 12px; overflow: hidden">
+    <a href="WF-Settings.dc.html" style="align-self: flex-start; min-height: 44px; display: flex; align-items: center; font-size: 14px; color: #6E6A62; text-decoration: none">‹ Settings</a>
+    <header style="display: flex; align-items: center; justify-content: space-between">
+      <h1 style="margin: 0; font-size: 24px; font-weight: 600">Bills &amp; recurring</h1>
+      <button style="height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid #2F2D29; background: #FFFFFF; color: #2F2D29; font-family: inherit; font-size: 13px; font-weight: 600">+ Add</button>
+    </header>
+    <div role="group" aria-label="Type" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 12px; background: #E8E6E0">
+      <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="2">
+        <button onClick="{{ t.pick }}" aria-pressed="{{ t.on }}" style="min-height: 36px; border: 0; border-radius: 9px; background: {{ t.bg }}; color: #2F2D29; font-family: inherit; font-size: 13px; font-weight: {{ t.weight }}; cursor: pointer">{{ t.label }}</button>
+      </sc-for>
+    </div>
+    <span style="font-size: 13px; color: #6E6A62">{{ summary }}</span>
+    <section style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 14px; overflow: hidden">
+      <sc-for list="{{ rows }}" as="r" hint-placeholder-count="5">
+        <span style="min-height: 60px; padding: 8px 12px 8px 14px; border-top: 1px solid #F0EEE9; display: flex; align-items: center; gap: 10px">
+          <span style="flex: none; width: 40px; display: flex; flex-direction: column; align-items: center; font-size: 11px; color: #6E6A62"><b style="font-size: 16px; color: #2F2D29">{{ r.day }}</b>{{ r.month }}</span>
+          <span style="flex: 1; display: flex; flex-direction: column; gap: 1px"><span style="font-size: 14px; font-weight: 500">{{ r.name }}</span><span style="font-size: 11px; color: #6E6A62">{{ r.sub }}</span></span>
+          <span style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px"><b style="font-size: 14px">{{ r.amt }}</b><span style="font-size: 11px; font-weight: 600; text-decoration: underline">{{ r.action }}</span></span>
+        </span>
+      </sc-for>
+    </section>
+  </main>
+  <div style="position: absolute; left: 0; right: 0; bottom: 0">
+    <dc-import name="WF-TabBar" active="settings" hint-size="390px,84px"></dc-import>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { tab: 'bills' };
+  }
+  renderVals() {
+    var self = this;
+    var bills = this.state.tab === 'bills';
+    var tabs = [['bills', 'Bills & EMIs'], ['income', 'Income']].map(function (t) {
+      var on = t[0] === self.state.tab;
+      return { label: t[1], on: on, bg: on ? '#FFFFFF' : 'transparent', weight: on ? 600 : 500, pick: function () { self.setState({ tab: t[0] }); } };
+    });
+    var billRows = [
+      { day: '1', month: 'Dec', name: 'Rent', sub: 'Needs › Rent · monthly', amt: '₹300', action: 'Pay early' },
+      { day: '3', month: 'Dec', name: 'Internet', sub: 'Needs › Utilities › Internet & phone · monthly', amt: '₹50', action: 'Pay early' },
+      { day: '5', month: 'Dec', name: 'Streaming', sub: 'Wants › Entertainment · monthly', amt: '₹10', action: 'Pay early' },
+      { day: '22', month: 'Dec', name: 'Electricity', sub: 'Needs › Utilities · monthly', amt: '₹50', action: 'Pay early' }
+    ];
+    var incomeRows = [
+      { day: '1', month: 'Dec', name: 'Salary', sub: 'SBI Salary · split into categories', amt: '₹1,500', action: 'Edit rule' },
+      { day: '—', month: 'Varies', name: 'Freelance', sub: 'HDFC Savings · you plan it when it lands', amt: '~₹100', action: 'Edit rule' }
+    ];
+    return {
+      tabs: tabs,
+      rows: bills ? billRows : incomeRows,
+      summary: bills ? '₹410 due in the next 30 days' : 'Income rules run when money lands'
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Low-fi · Smart Recovery</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#F7F6F3}
+a{color:#2F2D29}a:hover{color:#000000}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 48px 20px 30px; background: #F7F6F3; color: #2F2D29; font-family: Geist, system-ui, sans-serif; display: flex; flex-direction: column; gap: 12px">
+  <div style="display: flex; justify-content: space-between; align-items: center">
+    <a href="Main.dc.html" style="min-height: 44px; display: flex; align-items: center; font-size: 14px; color: #6E6A62; text-decoration: none">‹ Home</a>
+    <a href="WF-Borrowed.dc.html" style="min-height: 44px; display: flex; align-items: center; font-size: 13px; font-weight: 600">All borrowed ›</a>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <span style="font-size: 12px; font-weight: 600; color: #6E6A62">Smart Recovery</span>
+    <h1 style="margin: 0; font-size: 26px; font-weight: 700; line-height: 1.15">Dining Out is ₹30 over</h1>
+    <p style="margin: 0; font-size: 14px; line-height: 1.5; color: #6E6A62">It happens. Pick where the money comes from.</p>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <sc-for list="{{ options }}" as="o" hint-placeholder-count="3">
+      <button onClick="{{ o.pick }}" aria-pressed="{{ o.on }}" style="width: 100%; box-sizing: border-box; min-height: 66px; padding: 10px 14px; border-radius: 14px; border: {{ o.border }}; background: #FFFFFF; color: #2F2D29; font-family: inherit; text-align: left; display: flex; align-items: center; gap: 12px; cursor: pointer">
+        <span aria-hidden="true" style="flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2px solid #2F2D29; box-sizing: border-box; display: flex; align-items: center; justify-content: center"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{ o.dot }}"></span></span>
+        <span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">{{ o.title }}</span><span style="font-size: 12px; color: #6E6A62">{{ o.meta }}</span></span>
+        <span style="font-size: 10px; font-weight: 700; letter-spacing: 0.04em; border: 1px solid #6E6A62; color: #6E6A62; border-radius: 4px; padding: 2px 5px">{{ o.tag }}</span>
+      </button>
+    </sc-for>
+  </div>
+  <sc-if value="{{ isBorrow }}" hint-placeholder-val="{{ true }}">
+    <section style="display: flex; flex-direction: column; gap: 8px">
+      <span style="font-size: 12px; font-weight: 600; color: #6E6A62">Pay Gadgets back</span>
+      <div role="group" aria-label="Repayment" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 12px; background: #E8E6E0">
+        <sc-for list="{{ modes }}" as="m" hint-placeholder-count="3">
+          <button onClick="{{ m.pick }}" aria-pressed="{{ m.on }}" style="min-height: 36px; border: 0; border-radius: 9px; background: {{ m.bg }}; color: #2F2D29; font-family: inherit; font-size: 13px; font-weight: {{ m.weight }}; cursor: pointer">{{ m.label }}</button>
+        </sc-for>
+      </div>
+      <span style="font-size: 12px; line-height: 1.5; color: #6E6A62">{{ note }}</span>
+    </section>
+  </sc-if>
+  <section style="border: 1px dashed #A8A49B; border-radius: 12px; padding: 4px 12px; font-size: 13px">
+    <span style="min-height: 36px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #E8E6E0"><span style="color: #6E6A62">Dining Out</span><b>−₹30 → ₹0</b></span>
+    <span style="min-height: 36px; display: flex; justify-content: space-between; align-items: center"><span style="color: #6E6A62">{{ source }}</span><b>{{ change }}</b></span>
+  </section>
+  <a href="Main.dc.html" style="margin-top: auto; height: 52px; border-radius: 14px; background: #2F2D29; color: #F7F6F3; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600; text-decoration: none">{{ cta }}</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { pick: 'gadgets', mode: 'auto' };
+  }
+  renderVals() {
+    var self = this;
+    var defs = [
+      { id: 'gadgets', title: 'Borrow from Gadgets', meta: 'Wants · ₹100 spare · low priority', tag: 'REPAYABLE', source: 'Gadgets', change: '₹100 → ₹70', cta: 'Borrow ₹30' },
+      { id: 'clothing', title: 'Move from Clothing', meta: 'Wants › Shopping · ₹40 spare', tag: 'ONE-OFF', source: 'Clothing', change: '₹40 → ₹10', cta: 'Move ₹30' },
+      { id: 'groceries', title: 'Move from Groceries', meta: 'Same Food group · ₹50 spare', tag: 'ONE-OFF', source: 'Groceries', change: '₹50 → ₹20', cta: 'Move ₹30' }
+    ];
+    var modeDefs = [
+      { id: 'auto', label: 'Automatic', note: 'Comes back from your 1 Dec salary, before anything else.' },
+      { id: 'flex', label: 'Flexible', note: 'Paid back whenever another category ends the month with money spare.' },
+      { id: 'manual', label: 'Manual', note: 'You decide when. It stays on your Borrowed list.' }
+    ];
+    var cur = defs.filter(function (d) { return d.id === self.state.pick; })[0];
+    var curMode = modeDefs.filter(function (m) { return m.id === self.state.mode; })[0];
+    return {
+      options: defs.map(function (d) {
+        var on = d.id === self.state.pick;
+        return { title: d.title, meta: d.meta, tag: d.tag, on: on, border: on ? '2px solid #2F2D29' : '1px solid #D9D6CF', dot: on ? '#2F2D29' : 'transparent',
+          pick: function () { self.setState({ pick: d.id }); } };
+      }),
+      modes: modeDefs.map(function (m) {
+        var on = m.id === self.state.mode;
+        return { label: m.label, on: on, bg: on ? '#FFFFFF' : 'transparent', weight: on ? 600 : 500, pick: function () { self.setState({ mode: m.id }); } };
+      }),
+      isBorrow: cur.id === 'gadgets', note: curMode.note,
+      source: cur.source, change: cur.change, cta: cur.cta
+    };
+  }
+}
+</script>
+</body>
+</html>

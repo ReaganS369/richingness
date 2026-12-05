@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Low-fi · Borrowed and repayments</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#F7F6F3}
+a{color:#2F2D29}a:hover{color:#000000}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F7F6F3; color: #2F2D29; font-family: Geist, system-ui, sans-serif">
+  <main style="position: absolute; top: 0; left: 0; right: 0; bottom: 84px; box-sizing: border-box; padding: 48px 20px 20px; display: flex; flex-direction: column; gap: 12px; overflow: hidden">
+    <a href="WF-Settings.dc.html" style="align-self: flex-start; min-height: 44px; display: flex; align-items: center; font-size: 14px; color: #6E6A62; text-decoration: none">‹ Settings</a>
+    <h1 style="margin: 0; font-size: 24px; font-weight: 600">Borrowed &amp; repayments</h1>
+    <section style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 16px; padding: 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+      <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #6E6A62">Categories owe</span><b style="font-size: 22px">₹70</b></span>
+      <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #6E6A62">Next repayment</span><b style="font-size: 22px">1 Dec</b></span>
+    </section>
+    <span style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #6E6A62; padding: 4px 2px 0">Open</span>
+    <sc-for list="{{ open }}" as="b" hint-placeholder-count="2">
+      <section style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
+        <span style="display: flex; align-items: center; gap: 8px"><b style="flex: 1; font-size: 15px">{{ b.title }}</b><b style="font-size: 15px">{{ b.amt }}</b></span>
+        <span style="font-size: 12px; color: #6E6A62">{{ b.plan }}</span>
+        <span style="height: 4px; border-radius: 4px; background: #E8E6E0; display: flex"><span style="width: {{ b.pct }}%; background: #2F2D29; border-radius: 4px"></span></span>
+        <span style="display: flex; gap: 8px">
+          <button style="height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid #2F2D29; background: #FFFFFF; color: #2F2D29; font-family: inherit; font-size: 12px; font-weight: 600">Repay now</button>
+          <button style="height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid #D9D6CF; background: #FFFFFF; color: #2F2D29; font-family: inherit; font-size: 12px">Change plan</button>
+        </span>
+      </section>
+    </sc-for>
+    <span style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #6E6A62; padding: 4px 2px 0">Settled</span>
+    <section style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 14px; overflow: hidden">
+      <span style="min-height: 46px; padding: 0 14px; display: flex; align-items: center; gap: 8px; color: #6E6A62; font-size: 13px"><span style="flex: 1">Fuel ← Gadgets</span><span>₹15 · Oct</span></span>
+      <span style="min-height: 46px; padding: 0 14px; display: flex; align-items: center; gap: 8px; color: #6E6A62; font-size: 13px; border-top: 1px solid #F0EEE9"><span style="flex: 1">Groceries ← Entertainment</span><span>₹10 · Sep</span></span>
+    </section>
+  </main>
+  <div style="position: absolute; left: 0; right: 0; bottom: 0">
+    <dc-import name="WF-TabBar" active="settings" hint-size="390px,84px"></dc-import>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { open: [
+      { title: 'Cabs & metro ← Clothing', amt: '₹20', plan: 'Automatic · from 1 Dec salary', pct: 0 },
+      { title: 'Travel ← Emergency Fund', amt: '₹50', plan: 'Flexible · since Oct · ₹25 of ₹75 repaid', pct: 33 }
+    ] };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Low-fi · Category detail</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#F7F6F3}
+a{color:#2F2D29}a:hover{color:#000000}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F7F6F3; color: #2F2D29; font-family: Geist, system-ui, sans-serif">
+  <main style="position: absolute; top: 0; left: 0; right: 0; bottom: 84px; box-sizing: border-box; padding: 48px 20px 20px; display: flex; flex-direction: column; gap: 12px; overflow: hidden">
+    <a href="Main.dc.html" style="align-self: flex-start; min-height: 44px; display: flex; align-items: center; font-size: 14px; color: #6E6A62; text-decoration: none">‹ Home</a>
+    <div style="display: flex; flex-direction: column; gap: 4px">
+      <span style="font-size: 12px; color: #6E6A62">Needs › Food</span>
+      <h1 style="margin: 0; font-size: 24px; font-weight: 600">Groceries</h1>
+    </div>
+    <section style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 8px">
+      <b style="font-size: 32px; letter-spacing: -0.02em">₹50 left</b>
+      <span style="font-size: 12px; color: #6E6A62">₹100 spent of ₹150 · 8 days to go</span>
+      <span style="height: 6px; border-radius: 6px; background: #E8E6E0; display: flex"><span style="width: 67%; background: #2F2D29; border-radius: 6px"></span></span>
+    </section>
+    <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+      <a href="WF-QuickSpend.dc.html" style="height: 44px; border-radius: 12px; background: #2F2D29; color: #F7F6F3; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; text-decoration: none">Spend</a>
+      <button style="height: 44px; border-radius: 12px; border: 1px solid #D9D6CF; background: #FFFFFF; color: #2F2D29; font-family: inherit; font-size: 13px">Move</button>
+      <a href="WF-Categories.dc.html" style="height: 44px; border-radius: 12px; border: 1px solid #D9D6CF; background: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 13px; text-decoration: none">Edit limit</a>
+      <a href="WF-Recovery.dc.html" style="height: 44px; border-radius: 12px; border: 1px solid #D9D6CF; background: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 13px; text-decoration: none">Borrow</a>
+    </div>
+    <section style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 14px; overflow: hidden">
+      <span style="min-height: 46px; padding: 0 14px; display: flex; align-items: center; font-size: 14px"><span style="flex: 1">Monthly amount</span><b>₹150</b></span>
+      <span style="min-height: 46px; padding: 0 14px; display: flex; align-items: center; font-size: 14px; border-top: 1px solid #F0EEE9"><span style="flex: 1">Roll unused into next month</span><b>On</b></span>
+      <span style="min-height: 46px; padding: 0 14px; display: flex; align-items: center; font-size: 14px; border-top: 1px solid #F0EEE9"><span style="flex: 1; display: flex; flex-direction: column"><span>Priority</span><span style="font-size: 11px; color: #6E6A62">High priority is borrowed from last</span></span><b>High</b></span>
+    </section>
+    <span style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #6E6A62; padding: 2px 2px 0">Recent</span>
+    <section style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 14px; overflow: hidden">
+      <sc-for list="{{ recent }}" as="t" hint-placeholder-count="3">
+        <span style="min-height: 46px; padding: 0 14px; display: flex; align-items: center; gap: 10px; border-top: 1px solid #F0EEE9; font-size: 14px"><span style="flex: 1; display: flex; flex-direction: column"><span>{{ t.who }}</span><span style="font-size: 11px; color: #6E6A62">{{ t.when }}</span></span><b>{{ t.amt }}</b></span>
+      </sc-for>
+    </section>
+  </main>
+  <div style="position: absolute; left: 0; right: 0; bottom: 0">
+    <dc-import name="WF-TabBar" active="home" hint-size="390px,84px"></dc-import>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { recent: [
+      { who: 'Fresh Mart', when: 'Today · HDFC UPI', amt: '−₹40' },
+      { who: 'Vegetable market', when: 'Yesterday · Cash', amt: '−₹25' },
+      { who: 'Milk subscription', when: '20 Nov · HDFC', amt: '−₹35' }
+    ] };
+  }
+}
+</script>
+</body>
+</html>

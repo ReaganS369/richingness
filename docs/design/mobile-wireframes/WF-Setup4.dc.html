@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Low-fi · Setup tour, alerts</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#F7F6F3}
+a{color:#2F2D29}a:hover{color:#000000}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 48px 24px 36px; background: #F7F6F3; color: #2F2D29; font-family: Geist, system-ui, sans-serif; display: flex; flex-direction: column; gap: 14px">
+  <div style="display: flex; align-items: center; justify-content: space-between">
+    <a href="WF-Setup3.dc.html" style="min-height: 44px; display: flex; align-items: center; font-size: 14px; color: #6E6A62; text-decoration: none">‹ Back</a>
+    <a href="Main.dc.html" style="min-height: 44px; display: flex; align-items: center; font-size: 14px; color: #6E6A62">Skip tour</a>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <span style="font-size: 12px; font-weight: 600; color: #6E6A62">Step 4 of 4 · Alerts</span>
+    <span aria-hidden="true" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px"><span style="height: 4px; border-radius: 4px; background: #2F2D29"></span><span style="height: 4px; border-radius: 4px; background: #2F2D29"></span><span style="height: 4px; border-radius: 4px; background: #2F2D29"></span><span style="height: 4px; border-radius: 4px; background: #2F2D29"></span></span>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <h1 style="margin: 0; font-size: 26px; font-weight: 700">Only nudge me when it matters</h1>
+    <p style="margin: 0; font-size: 14px; line-height: 1.5; color: #6E6A62">Alerts show as a thin strip at the bottom of Home and go away once handled.</p>
+  </div>
+  <section style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 14px; overflow: hidden">
+    <sc-for list="{{ alerts }}" as="a" hint-placeholder-count="4">
+      <span style="min-height: 60px; padding: 8px 14px; border-top: 1px solid #F0EEE9; display: flex; align-items: center; gap: 12px">
+        <span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14px; font-weight: 600">{{ a.title }}</span><span style="font-size: 12px; color: #6E6A62">{{ a.sub }}</span></span>
+        <button onClick="{{ a.toggle }}" role="switch" aria-checked="{{ a.on }}" aria-label="{{ a.title }}" style="flex: none; width: 52px; height: 32px; border-radius: 999px; border: 0; padding: 3px; background: {{ a.trackBg }}; display: flex; justify-content: {{ a.justify }}; cursor: pointer"><span style="width: 26px; height: 26px; border-radius: 50%; background: #FFFFFF"></span></button>
+      </span>
+    </sc-for>
+  </section>
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <span style="font-size: 12px; font-weight: 600; color: #6E6A62">How it looks on Home</span>
+    <div aria-hidden="true" style="margin: 0 -24px; min-height: 44px; box-sizing: border-box; background: #2F2D29; color: #F7F6F3; padding: 0 24px; display: flex; align-items: center; gap: 8px">
+      <span style="flex: none; width: 8px; height: 8px; border-radius: 50%; background: #F7F6F3"></span>
+      <span style="flex: 1; min-width: 0; font-size: 13px; font-weight: 500">Groceries is 90% spent</span>
+      <span style="font-size: 13px; font-weight: 600">View ›</span>
+      <span style="width: 20px; text-align: center; color: #D9D6CF; font-size: 14px">✕</span>
+    </div>
+  </div>
+  <a href="Main.dc.html" style="margin-top: auto; height: 52px; border-radius: 14px; background: #2F2D29; color: #F7F6F3; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600; text-decoration: none">Finish setup</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { on: { almost: true, over: true, bills: true, repay: false } };
+  }
+  flip(id) {
+    var on = Object.assign({}, this.state.on);
+    on[id] = !on[id];
+    this.setState({ on: on });
+  }
+  renderVals() {
+    var self = this;
+    var defs = [
+      ['almost', 'Category almost used up', 'When 90% is spent'],
+      ['over', 'Category overspent', 'With a one-tap fix'],
+      ['bills', 'Bill coming up', '2 days before it is due'],
+      ['repay', 'Repayment due', 'Money borrowed between categories']
+    ];
+    return { alerts: defs.map(function (d) {
+      var on = !!self.state.on[d[0]];
+      return { title: d[1], sub: d[2], on: on, trackBg: on ? '#2F2D29' : '#D9D6CF', justify: on ? 'flex-end' : 'flex-start',
+        toggle: function () { self.flip(d[0]); } };
+    }) };
+  }
+}
+</script>
+</body>
+</html>

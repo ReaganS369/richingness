@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Low-fi · Home</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#F7F6F3}
+a{color:#2F2D29}a:hover{color:#000000}
+</style>
+</helmet>
+<div style="width: 390px; height: 1900px; position: relative; overflow: hidden; background: #F7F6F3; color: #2F2D29; font-family: Geist, system-ui, sans-serif">
+  <main style="box-sizing: border-box; padding: 56px 20px 190px; display: flex; flex-direction: column; gap: 14px">
+
+    <header style="display: flex; align-items: center; justify-content: space-between">
+      <h1 style="margin: 0; display: flex; align-items: center; gap: 8px; font-size: 22px; font-weight: 700; letter-spacing: -0.02em"><span aria-hidden="true" style="flex: none; width: 28px; height: 28px; border-radius: 8px; background: #2F2D29"></span>Richingness</h1>
+      <button aria-label="Notifications" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid #D9D6CF; background: #FFFFFF; display: flex; align-items: center; justify-content: center"><span style="width: 18px; height: 18px; border-radius: 5px; background: #D9D6CF"></span></button>
+    </header>
+
+    <section aria-label="Total balance" style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 8px">
+      <span style="font-size: 12px; color: #6E6A62">Total balance</span>
+      <span style="font-size: 34px; font-weight: 600; letter-spacing: -0.02em">₹1,000</span>
+      <sc-if value="{{ hasPeriod }}" hint-placeholder-val="{{ true }}">
+        <span style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+          <span style="background: #F7F6F3; border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #6E6A62">Income · {{ periodLabel }}</span><b style="font-size: 16px">{{ income }}</b></span>
+          <span style="background: #F7F6F3; border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #6E6A62">Expense · {{ periodLabel }}</span><b style="font-size: 16px">{{ expense }}</b></span>
+        </span>
+      </sc-if>
+    </section>
+
+    <section aria-label="Categories" style="position: relative; display: flex; flex-direction: column; gap: 8px">
+      <span style="font-size: 16px; font-weight: 600">Categories</span>
+      <div style="display: flex; gap: 8px">
+        <input type="search" aria-label="Search categories" placeholder="Search categories" onChange="{{ onSearch }}" style="flex: 1; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; border: 1px solid #D9D6CF; background: #FFFFFF; color: #2F2D29; font-family: inherit; font-size: 14px; outline: none">
+        <button onClick="{{ togglePeriod }}" aria-label="Time period: {{ periodName }}" aria-haspopup="listbox" aria-expanded="{{ showPeriod }}" style="flex: none; height: 44px; box-sizing: border-box; padding: 0 10px 0 12px; border-radius: 12px; border: 1px solid #D9D6CF; background: #FFFFFF; color: #2F2D29; font-family: inherit; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer">{{ periodLabel }}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+        <button onClick="{{ toggleFilters }}" aria-label="Filters, {{ activeCount }} on" aria-expanded="{{ showFilters }}" style="flex: none; position: relative; width: 44px; height: 44px; border-radius: 12px; border: 1px solid {{ filterBorder }}; background: #FFFFFF; color: #2F2D29; display: flex; align-items: center; justify-content: center; cursor: pointer">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16"></path><path d="M7 12h10"></path><path d="M10 18h4"></path></svg>
+          <sc-if value="{{ hasActive }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true" style="position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; box-sizing: border-box; padding: 0 4px; border-radius: 999px; background: #2F2D29; color: #F7F6F3; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center">{{ activeCount }}</span></sc-if>
+        </button>
+      </div>
+      <sc-if value="{{ showPeriod }}" hint-placeholder-val="{{ false }}">
+        <div style="position: absolute; right: 52px; top: 84px; z-index: 5; width: 240px; box-sizing: border-box; background: #FFFFFF; border: 1px solid #2F2D29; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 16px 40px rgba(47,45,41,0.2)">
+          <div role="listbox" aria-label="Time period" style="display: flex; flex-direction: column">
+            <sc-for list="{{ periodOpts }}" as="o" hint-placeholder-count="5">
+              <button onClick="{{ o.pick }}" role="option" aria-selected="{{ o.on }}" style="min-height: 44px; padding: 0 14px; border: 0; border-top: 1px solid #F0EEE9; background: {{ o.rowBg }}; color: #2F2D29; font-family: inherit; font-size: 14px; font-weight: {{ o.weight }}; text-align: left; display: flex; align-items: center; gap: 8px; cursor: pointer"><span style="flex: 1">{{ o.label }}</span><span style="font-size: 12px; color: #6E6A62">{{ o.hint }}</span><span aria-hidden="true" style="width: 14px">{{ o.check }}</span></button>
+            </sc-for>
+          </div>
+          <sc-if value="{{ needsDates }}" hint-placeholder-val="{{ false }}">
+          <div style="padding: 10px 14px 12px; border-top: 1px solid #F0EEE9; display: flex; flex-direction: column; gap: 8px">
+            <sc-if value="{{ isDay }}" hint-placeholder-val="{{ false }}">
+              <span style="display: flex; flex-direction: column; gap: 4px"><label for="wf-f-day" style="font-size: 11px; color: #6E6A62">Day</label><input id="wf-f-day" type="text" value="23 Nov 2026" style="height: 40px; box-sizing: border-box; padding: 0 12px; border-radius: 10px; border: 1px solid #A8A49B; font-family: inherit; font-size: 14px; color: #2F2D29; outline: none"></span>
+            </sc-if>
+            <sc-if value="{{ isCustom }}" hint-placeholder-val="{{ false }}">
+              <span style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+                <span style="display: flex; flex-direction: column; gap: 4px"><label for="wf-f-from" style="font-size: 11px; color: #6E6A62">From</label><input id="wf-f-from" type="text" value="1 Nov 2026" style="height: 40px; box-sizing: border-box; padding: 0 12px; border-radius: 10px; border: 1px solid #A8A49B; font-family: inherit; font-size: 14px; color: #2F2D29; outline: none"></span>
+                <span style="display: flex; flex-direction: column; gap: 4px"><label for="wf-f-to" style="font-size: 11px; color: #6E6A62">To</label><input id="wf-f-to" type="text" value="15 Nov 2026" style="height: 40px; box-sizing: border-box; padding: 0 12px; border-radius: 10px; border: 1px solid #A8A49B; font-family: inherit; font-size: 14px; color: #2F2D29; outline: none"></span>
+              </span>
+            </sc-if>
+            <button onClick="{{ togglePeriod }}" style="height: 40px; border: 0; border-radius: 10px; background: #2F2D29; color: #F7F6F3; font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Apply</button>
+          </div>
+          </sc-if>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ showFilters }}" hint-placeholder-val="{{ false }}">
+        <div role="dialog" aria-label="Filters" style="position: absolute; left: 0; right: 0; top: 84px; z-index: 5; box-sizing: border-box; background: #FFFFFF; border: 1px solid #2F2D29; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 16px 40px rgba(47,45,41,0.2)">
+          <span style="display: flex; align-items: center; justify-content: space-between"><b style="font-size: 16px">Filters</b><button onClick="{{ clearAll }}" style="min-height: 36px; border: 0; background: none; color: #2F2D29; font-family: inherit; font-size: 13px; font-weight: 600; text-decoration: underline; cursor: pointer">Clear all</button></span>
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <span id="wf-f-group" style="font-size: 12px; font-weight: 600; color: #6E6A62">Group</span>
+            <div role="group" aria-labelledby="wf-f-group" style="display: flex; gap: 6px; flex-wrap: wrap">
+              <sc-for list="{{ groupOpts }}" as="o" hint-placeholder-count="4">
+                <button onClick="{{ o.pick }}" aria-pressed="{{ o.on }}" style="height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid {{ o.border }}; background: {{ o.bg }}; color: {{ o.fg }}; font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer">{{ o.label }}</button>
+              </sc-for>
+            </div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <span id="wf-f-status" style="font-size: 12px; font-weight: 600; color: #6E6A62">Status</span>
+            <div role="group" aria-labelledby="wf-f-status" style="display: flex; gap: 6px; flex-wrap: wrap">
+              <sc-for list="{{ statusOpts }}" as="o" hint-placeholder-count="3">
+                <button onClick="{{ o.pick }}" aria-pressed="{{ o.on }}" style="height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid {{ o.border }}; background: {{ o.bg }}; color: {{ o.fg }}; font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer">{{ o.label }}</button>
+              </sc-for>
+            </div>
+          </div>
+          <button onClick="{{ toggleFilters }}" style="height: 48px; border: 0; border-radius: 12px; background: #2F2D29; color: #F7F6F3; font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Show results</button>
+        </div>
+      </sc-if>
+      <sc-if value="{{ noMatch }}" hint-placeholder-val="{{ false }}">
+        <span style="background: #FFFFFF; border: 1px dashed #A8A49B; border-radius: 16px; padding: 16px; font-size: 13px; color: #6E6A62; text-align: center">No categories match.</span>
+      </sc-if>
+      <sc-if value="{{ hasRows }}" hint-placeholder-val="{{ true }}">
+      <div style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 16px; overflow: hidden">
+        <sc-for list="{{ tree }}" as="r" hint-placeholder-count="9">
+          <div>
+            <sc-if value="{{ r.isGroup }}" hint-placeholder-val="{{ false }}">
+              <button onClick="{{ r.toggle }}" aria-expanded="{{ r.open }}" aria-label="{{ r.name }}, main group, {{ r.amt }}" style="width: 100%; box-sizing: border-box; min-height: 58px; padding: 0 14px 0 0; border: 0; border-top: {{ r.topBorder }}; background: #FFFFFF; color: #2F2D29; font-family: inherit; text-align: left; display: flex; align-items: stretch; cursor: pointer">
+                <span aria-hidden="true" style="flex: none; align-self: stretch; display: flex; padding-left: 8px">
+                  <sc-for list="{{ r.rails }}" as="c" hint-placeholder-count="1">
+                    <span style="flex: none; position: relative; width: 14px">
+                      <sc-if value="{{ c.full }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; left: 6px; top: 0; bottom: 0; width: 1px; background: #D9D6CF"></span></sc-if>
+                      <sc-if value="{{ c.down }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; left: 6px; top: {{ c.top }}; bottom: 0; width: 1px; background: #D9D6CF"></span></sc-if>
+                      <sc-if value="{{ c.dot }}" hint-placeholder-val="{{ true }}"><span style="position: absolute; left: {{ c.left }}px; top: {{ c.top }}; width: {{ c.size }}px; height: {{ c.size }}px; margin-top: {{ c.shift }}px; box-sizing: border-box; border-radius: 50%; background: {{ c.fill }}; border: 1.5px solid {{ c.ring }}"></span></sc-if>
+                    </span>
+                  </sc-for>
+                </span>
+                <span style="flex: 1; min-width: 0; padding: 10px 0 10px 4px; display: flex; flex-direction: column; gap: 8px">
+                  <span style="width: 100%; display: flex; align-items: center; gap: 8px"><b style="font-size: 15px">{{ r.name }}</b><sc-if value="{{ r.hasOver }}" hint-placeholder-val="{{ false }}"><span style="font-size: 11px; font-weight: 600; border: 1px solid #2F2D29; border-radius: 5px; padding: 1px 5px">{{ r.overLabel }}</span></sc-if><span style="margin-left: auto; font-size: 13px; font-weight: 600">{{ r.amt }}</span><span style="width: 12px; color: #6E6A62">{{ r.chev }}</span></span>
+                  <span style="width: 100%; height: 4px; border-radius: 4px; background: #E8E6E0; display: flex"><span style="width: {{ r.pct }}%; background: #2F2D29; border-radius: 4px"></span></span>
+                </span>
+              </button>
+            </sc-if>
+            <sc-if value="{{ r.isParent }}" hint-placeholder-val="{{ false }}">
+              <button onClick="{{ r.toggle }}" aria-expanded="{{ r.open }}" aria-label="{{ r.name }}, sub-group in {{ r.parentName }}, {{ r.amt }}" style="width: 100%; box-sizing: border-box; min-height: 50px; padding: 0 14px 0 0; border: 0; border-top: 1px solid #F0EEE9; background: #FAFAF8; color: #2F2D29; font-family: inherit; text-align: left; display: flex; align-items: stretch; cursor: pointer">
+                <span aria-hidden="true" style="flex: none; align-self: stretch; display: flex; padding-left: 8px">
+                  <sc-for list="{{ r.rails }}" as="c" hint-placeholder-count="2">
+                    <span style="flex: none; position: relative; width: 14px">
+                      <sc-if value="{{ c.full }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; left: 6px; top: 0; bottom: 0; width: 1px; background: #D9D6CF"></span></sc-if>
+                      <sc-if value="{{ c.down }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; left: 6px; top: {{ c.top }}; bottom: 0; width: 1px; background: #D9D6CF"></span></sc-if>
+                      <sc-if value="{{ c.dot }}" hint-placeholder-val="{{ true }}"><span style="position: absolute; left: {{ c.left }}px; top: {{ c.top }}; width: {{ c.size }}px; height: {{ c.size }}px; margin-top: {{ c.shift }}px; box-sizing: border-box; border-radius: 50%; background: {{ c.fill }}; border: 1.5px solid {{ c.ring }}"></span></sc-if>
+                    </span>
+                  </sc-for>
+                </span>
+                <span style="flex: 1; min-width: 0; padding: 6px 0 6px 4px; display: flex; align-items: center; gap: 8px">
+                  <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span style="font-size: 14px; font-weight: 600">{{ r.name }}</span><span style="font-size: 11px; color: #6E6A62">{{ r.sub }}</span></span>
+                  <span style="font-size: 13px; font-weight: 600">{{ r.amt }}</span>
+                  <span style="width: 12px; color: #6E6A62">{{ r.chev }}</span>
+                </span>
+              </button>
+            </sc-if>
+            <sc-if value="{{ r.isLeaf }}" hint-placeholder-val="{{ true }}">
+              <div style="min-height: 52px; box-sizing: border-box; border-top: 1px solid #F0EEE9; display: flex; align-items: stretch; background: {{ r.bg }}">
+                <a href="WF-QuickSpend.dc.html" aria-label="Spend from {{ r.name }} in {{ r.path }}, {{ r.amt }}" style="flex: 1; min-width: 0; padding: 0 6px 0 0; display: flex; align-items: center; gap: 10px; text-decoration: none">
+                  <span aria-hidden="true" style="flex: none; align-self: stretch; display: flex; padding-left: 8px">
+                    <sc-for list="{{ r.rails }}" as="c" hint-placeholder-count="3">
+                      <span style="flex: none; position: relative; width: 14px">
+                        <sc-if value="{{ c.full }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; left: 6px; top: 0; bottom: 0; width: 1px; background: #D9D6CF"></span></sc-if>
+                        <sc-if value="{{ c.dot }}" hint-placeholder-val="{{ true }}"><span style="position: absolute; left: {{ c.left }}px; top: {{ c.top }}; width: {{ c.size }}px; height: {{ c.size }}px; margin-top: {{ c.shift }}px; box-sizing: border-box; border-radius: 50%; background: {{ c.fill }}; border: 1.5px solid {{ c.ring }}"></span></sc-if>
+                      </span>
+                    </sc-for>
+                  </span>
+                  <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span style="font-size: 14px; font-weight: 500">{{ r.name }}</span><span style="font-size: 11px; color: #6E6A62">{{ r.sub }}</span></span>
+                  <span style="font-size: 13px; font-weight: 600">{{ r.amt }}</span>
+                </a>
+                <sc-if value="{{ r.fix }}" hint-placeholder-val="{{ false }}"><a href="WF-Recovery.dc.html" style="align-self: center; min-height: 36px; display: flex; align-items: center; font-size: 12px; font-weight: 600; border: 1px solid #2F2D29; border-radius: 8px; padding: 0 10px; text-decoration: none">Fix</a></sc-if>
+                <a href="WF-Envelope.dc.html" aria-label="{{ r.name }} details" style="flex: none; width: 40px; display: flex; align-items: center; justify-content: center; color: #6E6A62; text-decoration: none; font-size: 16px">⋯</a>
+              </div>
+            </sc-if>
+          </div>
+        </sc-for>
+      </div>
+      </sc-if>
+    </section>
+
+    <section aria-label="Coming up" style="display: flex; flex-direction: column; gap: 8px">
+      <span style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 16px; font-weight: 600">Coming up</span><a href="WF-Recurring.dc.html" style="font-size: 12px; font-weight: 600">All bills ›</a></span>
+      <div style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 16px; overflow: hidden">
+        <sc-for list="{{ bills }}" as="b" hint-placeholder-count="3">
+          <span style="min-height: 50px; padding: 6px 14px; border-top: 1px solid #F0EEE9; display: flex; align-items: center; gap: 10px">
+            <span style="flex: none; width: 36px; display: flex; flex-direction: column; align-items: center; font-size: 10px; color: #6E6A62"><b style="font-size: 15px; color: #2F2D29">{{ b.day }}</b>Dec</span>
+            <span style="flex: 1; font-size: 14px">{{ b.name }}</span>
+            <b style="font-size: 14px">{{ b.amt }}</b>
+          </span>
+        </sc-for>
+      </div>
+    </section>
+
+    <section aria-label="Goals" style="display: flex; flex-direction: column; gap: 8px">
+      <span style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 16px; font-weight: 600">Goals</span><a href="WF-Goals.dc.html" style="font-size: 12px; font-weight: 600">All goals ›</a></span>
+      <div style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 16px; overflow: hidden">
+        <sc-for list="{{ goals }}" as="g" hint-placeholder-count="2">
+          <span style="padding: 10px 14px; border-top: 1px solid #F0EEE9; display: flex; flex-direction: column; gap: 6px">
+            <span style="display: flex; justify-content: space-between; font-size: 14px"><span style="font-weight: 500">{{ g.name }}</span><span style="font-size: 12px; color: #6E6A62">{{ g.meta }}</span></span>
+            <span style="height: 4px; border-radius: 4px; background: #E8E6E0; display: flex"><span style="width: {{ g.pct }}%; background: #2F2D29; border-radius: 4px"></span></span>
+          </span>
+        </sc-for>
+      </div>
+    </section>
+
+    <section aria-label="Accounts" style="display: flex; flex-direction: column; gap: 8px">
+      <span style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 16px; font-weight: 600">Accounts</span><a href="WF-Accounts.dc.html" style="font-size: 12px; font-weight: 600">All accounts ›</a></span>
+      <div style="background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 16px; overflow: hidden">
+        <sc-for list="{{ accounts }}" as="a" hint-placeholder-count="3">
+          <span style="min-height: 48px; padding: 6px 14px; border-top: 1px solid #F0EEE9; display: flex; align-items: center; gap: 10px">
+            <span style="flex: none; width: 28px; height: 28px; border-radius: 8px; background: #E8E6E0"></span>
+            <span style="flex: 1; font-size: 14px">{{ a.name }}</span>
+            <b style="font-size: 14px">{{ a.amt }}</b>
+          </span>
+        </sc-for>
+      </div>
+    </section>
+  </main>
+
+  <sc-if value="{{ plusOpen }}" hint-placeholder-val="{{ false }}">
+    <nav aria-label="Add" style="position: absolute; right: 20px; bottom: {{ menuBottom }}px; width: 180px; background: #FFFFFF; border: 1px solid #D9D6CF; border-radius: 16px; overflow: hidden; display: flex; flex-direction: column">
+      <a href="WF-Spend.dc.html" style="min-height: 48px; padding: 0 16px; display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; text-decoration: none"><span aria-hidden="true" style="width: 20px; height: 20px; border-radius: 6px; background: #E8E6E0"></span>Spend</a>
+      <a href="WF-Deposit.dc.html" style="min-height: 48px; padding: 0 16px; display: flex; align-items: center; gap: 10px; border-top: 1px solid #F0EEE9; font-size: 14px; font-weight: 600; text-decoration: none"><span aria-hidden="true" style="width: 20px; height: 20px; border-radius: 6px; background: #E8E6E0"></span>Income</a>
+      <a href="WF-Transfer.dc.html" style="min-height: 48px; padding: 0 16px; display: flex; align-items: center; gap: 10px; border-top: 1px solid #F0EEE9; font-size: 14px; font-weight: 600; text-decoration: none"><span aria-hidden="true" style="width: 20px; height: 20px; border-radius: 6px; background: #E8E6E0"></span>Move between accounts</a>
+    </nav>
+  </sc-if>
+  <button onClick="{{ togglePlus }}" aria-label="Add" aria-expanded="{{ plusOpen }}" style="position: absolute; right: 20px; bottom: {{ fabBottom }}px; width: 60px; height: 60px; border: 0; border-radius: 20px; background: #2F2D29; color: #F7F6F3; font-family: inherit; font-size: 28px; cursor: pointer">{{ plusLabel }}</button>
+
+  <sc-if value="{{ showAlert }}" hint-placeholder-val="{{ true }}">
+    <div role="status" aria-label="Alert" style="position: absolute; left: 0; right: 0; bottom: 84px; min-height: 44px; box-sizing: border-box; padding: 0 4px 0 20px; background: #2F2D29; color: #F7F6F3; display: flex; align-items: center; gap: 8px">
+      <span aria-hidden="true" style="flex: none; width: 8px; height: 8px; border-radius: 50%; background: #F7F6F3"></span>
+      <span style="flex: 1; min-width: 0; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Dining Out is ₹30 over</span>
+      <a href="WF-Recovery.dc.html" style="min-height: 44px; display: flex; align-items: center; padding: 0 6px; color: #F7F6F3; font-size: 13px; font-weight: 600">Fix ›</a>
+      <button onClick="{{ dismiss }}" aria-label="Dismiss alert" style="flex: none; width: 40px; height: 44px; border: 0; background: none; color: #D9D6CF; font-family: inherit; font-size: 14px; cursor: pointer">✕</button>
+    </div>
+  </sc-if>
+  <div style="position: absolute; left: 0; right: 0; bottom: 0">
+    <dc-import name="WF-TabBar" active="home" hint-size="390px,84px"></dc-import>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"alert":{"editor":"boolean","default":true},"$preview":{"width":390,"height":1900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { dismissed: false, plus: false, showFilters: false, showPeriod: false, period: 'month', group: 'all', status: 'any', q: '', open: { needs: true, food: true } };
+  }
+
+  inr(n) {
+    var s = Math.abs(Math.round(n)).toString();
+    var last3 = s.slice(-3), rest = s.slice(0, -3);
+    if (rest) last3 = ',' + last3;
+    return '₹' + rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + last3;
+  }
+
+  toggle(id) {
+    var open = Object.assign({}, this.state.open);
+    open[id] = !open[id];
+    this.setState({ open: open });
+  }
+
+  buildTree() {
+    var self = this;
+    var open = this.state.open;
+    var data = [
+      { id: 'needs', name: 'Needs', kids: [
+        { name: 'Rent', alloc: 300, spent: 0, fixed: true, note: 'Kept for the 1 Dec bill' },
+        { id: 'food', name: 'Food', kids: [
+          { name: 'Groceries', alloc: 150, spent: 100 },
+          { name: 'Dining Out', alloc: 100, spent: 130 } ] },
+        { id: 'utilities', name: 'Utilities', kids: [
+          { name: 'Electricity', alloc: 100, spent: 50 },
+          { name: 'Internet & phone', alloc: 50, spent: 0 } ] },
+        { id: 'transport', name: 'Transport', kids: [
+          { name: 'Fuel', alloc: 60, spent: 20 },
+          { name: 'Cabs & metro', alloc: 40, spent: 0 } ] } ] },
+      { id: 'wants', name: 'Wants', kids: [
+        { id: 'shopping', name: 'Shopping', kids: [
+          { name: 'Clothing', alloc: 100, spent: 60 },
+          { name: 'Gadgets', alloc: 150, spent: 50 } ] },
+        { name: 'Entertainment', alloc: 100, spent: 90 },
+        { name: 'Travel', alloc: 150, spent: 0 } ] },
+      { id: 'savings', name: 'Savings', saved: true, kids: [
+        { name: 'Emergency Fund', alloc: 100, spent: 100, saved: true },
+        { name: 'Index SIP', alloc: 100, spent: 100, saved: true } ] }
+    ];
+    function sum(n) {
+      if (!n.kids) return { alloc: n.alloc, spent: n.spent, over: n.spent > n.alloc ? 1 : 0 };
+      var t = { alloc: 0, spent: 0, over: 0 };
+      n.kids.forEach(function (k) { var s = sum(k); t.alloc += s.alloc; t.spent += s.spent; t.over += s.over; });
+      return t;
+    }
+    function rails(depth, kind, open) {
+      var arr = [];
+      for (var k = 0; k < depth; k++) arr.push({ full: true, down: false, dot: false });
+      var size = kind === 'group' ? 8 : 6;
+      arr.push({ full: false, down: !!open, dot: true, size: size, left: 6.5 - size / 2, shift: -size / 2,
+        top: kind === 'group' ? '19px' : '50%',
+        fill: kind === 'group' ? '#2F2D29' : (kind === 'parent' ? '#6E6A62' : '#FFFFFF'),
+        ring: kind === 'group' ? '#2F2D29' : '#6E6A62' });
+      return arr;
+    }
+    function leaf(n, depth, path, flat) {
+      var over = n.spent > n.alloc;
+      var base = n.note ? n.note : (n.saved ? 'Set aside this month' : self.inr(n.spent) + ' spent of ' + self.inr(n.alloc));
+      return {
+        isGroup: false, isParent: false, isLeaf: true, name: n.name, path: path, fix: over,
+        rails: rails(depth, 'leaf', false),
+        bg: over ? '#F7F6F3' : '#FFFFFF',
+        sub: flat ? path + ' · ' + base : base,
+        amt: over ? self.inr(n.spent - n.alloc) + ' over' : (n.saved ? self.inr(n.alloc) + ' saved' : self.inr(n.alloc - n.spent) + ' left')
+      };
+    }
+    var rows = [];
+    var filter = this.state.group;
+    var status = this.state.status;
+    var q = (this.state.q || '').trim().toLowerCase();
+    if (q || status !== 'any') {
+      data.forEach(function (g) {
+        if (filter !== 'all' && filter !== g.id) return;
+        g.kids.forEach(function (c) {
+          (c.kids || [c]).forEach(function (k) {
+            var over = k.spent > k.alloc;
+            var low = !over && !k.saved && k.alloc > 0 && k.spent / k.alloc >= 0.9;
+            var hit = (!q || k.name.toLowerCase().indexOf(q) !== -1) &&
+              (status === 'any' || (status === 'over' && over) || (status === 'low' && low));
+            if (hit) rows.push(leaf(k, 0, c.kids ? g.name + ' › ' + c.name : g.name, true));
+          });
+        });
+      });
+      return rows;
+    }
+    data.forEach(function (g, gi) {
+      if (filter !== 'all' && filter !== g.id) return;
+      var t = sum(g), isOpen = filter === g.id ? true : !!open[g.id];
+      rows.push({
+        isGroup: true, isParent: false, isLeaf: false, name: g.name, open: isOpen, chev: isOpen ? '▾' : '▸',
+        topBorder: (gi === 0 || filter !== 'all') ? '0' : '1px solid #D9D6CF',
+        rails: rails(0, 'group', isOpen),
+        hasOver: t.over > 0, overLabel: t.over + ' over',
+        amt: g.saved ? self.inr(t.alloc) + ' saved' : self.inr(Math.max(0, t.alloc - t.spent)) + ' left',
+        pct: Math.min(100, Math.round(t.spent / t.alloc * 100)),
+        toggle: function () { self.toggle(g.id); }
+      });
+      if (!isOpen) return;
+      g.kids.forEach(function (c) {
+        if (!c.kids) { rows.push(leaf(c, 1, g.name, false)); return; }
+        var ct = sum(c), cOpen = !!open[c.id];
+        rows.push({
+          isGroup: false, isParent: true, isLeaf: false, name: c.name, parentName: g.name, open: cOpen, chev: cOpen ? '▾' : '▸',
+          rails: rails(1, 'parent', cOpen),
+          sub: c.kids.length + ' categories · ' + self.inr(ct.spent) + ' spent of ' + self.inr(ct.alloc),
+          amt: self.inr(ct.alloc - ct.spent) + ' left',
+          toggle: function () { self.toggle(c.id); }
+        });
+        if (cOpen) c.kids.forEach(function (k) { rows.push(leaf(k, 2, g.name + ' › ' + c.name, false)); });
+      });
+    });
+    return rows;
+  }
+
+  renderVals() {
+    var self = this;
+    var showAlert = (this.props.alert ?? true) && !this.state.dismissed;
+    var fabBottom = showAlert ? 144 : 104;
+    var tree = this.buildTree();
+    var st = this.state;
+    function chip(label, on, pick) {
+      return { label: label, on: on, bg: on ? '#2F2D29' : '#FFFFFF', fg: on ? '#F7F6F3' : '#2F2D29', border: on ? '#2F2D29' : '#D9D6CF', pick: pick };
+    }
+    var periodDefs = [
+      ['month', 'This month', 'Nov', '₹1,500', '₹500'],
+      ['last', 'Last month', 'Oct', '₹1,500', '₹1,450'],
+      ['year', 'This year', '2026', '₹16,500', '₹15,500'],
+      ['day', 'Pick a day', '23 Nov', '₹0', '₹70'],
+      ['custom', 'Custom range', '1–15 Nov', '₹1,500', '₹280']
+    ];
+    var cur = periodDefs.filter(function (p) { return p[0] === st.period; })[0];
+    var groupDefs = [['all', 'All'], ['needs', 'Needs'], ['wants', 'Wants'], ['savings', 'Savings']];
+    var statusDefs = [['any', 'Any'], ['over', 'Overspent'], ['low', 'Almost used up']];
+    var active = [];
+    if (st.group !== 'all') active.push({ label: groupDefs.filter(function (g) { return g[0] === st.group; })[0][1], clear: function () { self.setState({ group: 'all' }); } });
+    if (st.status !== 'any') active.push({ label: statusDefs.filter(function (s) { return s[0] === st.status; })[0][1], clear: function () { self.setState({ status: 'any' }); } });
+    return {
+      hasPeriod: !!cur,
+      periodLabel: cur ? cur[2] : '',
+      periodName: cur ? cur[1] : '',
+      income: cur ? cur[3] : '',
+      expense: cur ? cur[4] : '',
+      showFilters: st.showFilters,
+      toggleFilters: function () { self.setState({ showFilters: !self.state.showFilters, showPeriod: false }); },
+      showPeriod: st.showPeriod,
+      togglePeriod: function () { self.setState({ showPeriod: !self.state.showPeriod, showFilters: false }); },
+      clearAll: function () { self.setState({ group: 'all', status: 'any' }); },
+      periodOpts: periodDefs.map(function (p) {
+        var on = p[0] === st.period;
+        var dates = p[0] === 'day' || p[0] === 'custom';
+        return { label: p[1], hint: dates ? '' : p[2], on: on, check: on ? '✓' : '', weight: on ? 600 : 400, rowBg: on ? '#F7F6F3' : '#FFFFFF',
+          pick: function () { self.setState({ period: p[0], showPeriod: dates }); } };
+      }),
+      isDay: st.period === 'day',
+      isCustom: st.period === 'custom',
+      needsDates: st.period === 'day' || st.period === 'custom',
+      groupOpts: groupDefs.map(function (g) { return chip(g[1], g[0] === st.group, function () { self.setState({ group: g[0] }); }); }),
+      statusOpts: statusDefs.map(function (s) { return chip(s[1], s[0] === st.status, function () { self.setState({ status: s[0] }); }); }),
+      activeChips: active,
+      hasActive: active.length > 0,
+      activeCount: active.length,
+      filterBorder: active.length > 0 ? '#2F2D29' : '#D9D6CF',
+      onSearch: function (e) { self.setState({ q: e && e.target ? e.target.value : '' }); },
+      noMatch: tree.length === 0,
+      hasRows: tree.length > 0,
+      showAlert: showAlert,
+      dismiss: function () { self.setState({ dismissed: true }); },
+      plusOpen: this.state.plus,
+      plusLabel: this.state.plus ? '✕' : '+',
+      togglePlus: function () { self.setState({ plus: !self.state.plus }); },
+      fabBottom: fabBottom,
+      menuBottom: fabBottom + 72,
+      tree: tree,
+      bills: [
+        { day: '1', name: 'Rent', amt: '₹300' },
+        { day: '3', name: 'Internet', amt: '₹50' },
+        { day: '5', name: 'Streaming', amt: '₹10' }
+      ],
+      goals: [
+        { name: 'Emergency Fund', meta: '₹600 of ₹1,000 · Mar 2027', pct: 60 },
+        { name: 'Car upgrade', meta: '₹500 of ₹2,000 · Feb 2028', pct: 25 }
+      ],
+      accounts: [
+        { name: 'HDFC Savings', amt: '₹655' },
+        { name: 'SBI Salary', amt: '₹250' },
+        { name: 'ICICI Credit', amt: '−₹85' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
