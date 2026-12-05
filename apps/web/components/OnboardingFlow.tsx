@@ -1329,13 +1329,13 @@ export function OnboardingFlow({
             <div className="pt-6 pb-2 text-center">
               <p className="text-2xs text-sage-dim leading-relaxed">
                 By continuing, you agree to our{' '}
-                <span className="text-sage underline cursor-pointer hover:text-fg">
+                <a href="/terms" target="_blank" rel="noopener" className="text-sage underline cursor-pointer hover:text-fg">
                   Terms
-                </span>{' '}
+                </a>{' '}
                 and{' '}
-                <span className="text-sage underline cursor-pointer hover:text-fg">
+                <a href="/privacy" target="_blank" rel="noopener" className="text-sage underline cursor-pointer hover:text-fg">
                   Privacy Policy
-                </span>
+                </a>
                 .
               </p>
             </div>

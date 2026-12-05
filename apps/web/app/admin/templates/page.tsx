@@ -19,12 +19,16 @@ export default function AdminTemplatesPage() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!data) return;
+    if (!data) {
+      // Still show the editable defaults when the server can't be reached; saving will report why.
+      if (error) { setTemplates(BUNDLED_TEMPLATES); setTreeText(JSON.stringify(BUNDLED_CATEGORY_TREE, null, 2)); }
+      return;
+    }
     const t = data.find(r => r.key === 'allocation_templates')?.value as AllocationTemplate[] | undefined;
     const tree = data.find(r => r.key === 'default_category_tree')?.value;
     setTemplates(Array.isArray(t) && t.length ? t : BUNDLED_TEMPLATES);
     setTreeText(JSON.stringify(tree ?? BUNDLED_CATEGORY_TREE, null, 2));
-  }, [data]);
+  }, [data, error]);
 
   const flash = (msg: string, tone: 'ok' | 'error' = 'ok') => { setNotice({ msg, tone }); setTimeout(() => setNotice(null), 3000); };
   const meta = (key: string) => data?.find(r => r.key === key);

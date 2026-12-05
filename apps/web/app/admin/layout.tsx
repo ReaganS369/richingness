@@ -38,7 +38,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     return () => sub?.data.subscription.unsubscribe();
   }, []);
 
-  const links = NAV.filter(n => me.role === 'admin' || !n.adminOnly);
+  // Support agents only see their two pages; everything else is still enforced server-side.
+  const links = NAV.filter(n => me.role !== 'support' || !n.adminOnly);
 
   return (
     <div className="min-h-screen bg-canvas text-fg flex flex-col md:flex-row">

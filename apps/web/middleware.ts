@@ -24,6 +24,10 @@ export async function middleware(req: NextRequest) {
     to.search = '?admin=denied';
     return NextResponse.redirect(to);
   };
+  // Local UI work only: lets `next dev` render the console shell without an admin session.
+  // Ignored in production builds; the database still refuses every admin call.
+  if (process.env.NODE_ENV === 'development' && process.env.RICHINGNESS_ADMIN_PREVIEW === '1') return NextResponse.next();
+
   if (!url || !anon || !token) return deny();
 
   let role: string | null = null;

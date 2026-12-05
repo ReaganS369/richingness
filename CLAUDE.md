@@ -16,6 +16,7 @@ pnpm --filter web dev        # dev server (port 3000); the preview config uses 3
 Packages are consumed from their `dist/` builds: after editing anything under `packages/*` or `modules/*`, rebuild it (`pnpm --filter @repo/<name> build` or `pnpm build`) before the web app sees the change.
 
 Env: copy `apps/web/.env.example` → `apps/web/.env.local`. Without Supabase env the app runs fully in guest/offline mode.
+To look at the admin UI locally without an admin session, put `RICHINGNESS_ADMIN_PREVIEW=1` in `apps/web/.env.development.local` (honoured by `next dev` only; the database still refuses every admin call).
 
 ## Layout
 

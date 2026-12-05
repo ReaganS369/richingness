@@ -78,9 +78,23 @@ function db() {
   return supabase.schema('richingness');
 }
 
+/** Turn PostgREST errors into something an admin can act on. */
+export function friendlyError(message: string): string {
+  if (/invalid schema|schema must be one of|PGRST106/i.test(message)) {
+    return 'The cloud database is not set up yet: apply the migrations and add richingness to Exposed schemas (docs/HANDOFF.md §1).';
+  }
+  if (/could not find the function|does not exist/i.test(message)) {
+    return 'This needs the latest database migration (supabase/migrations/20261205000200_admin_console.sql).';
+  }
+  if (/role required|permission denied|42501/i.test(message)) {
+    return 'Your account does not have permission for this. Ask an admin to change your role.';
+  }
+  return message;
+}
+
 async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = await db().rpc(fn, args);
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(friendlyError(error.message));
   return data as T;
 }
 
@@ -111,17 +125,17 @@ export const adminApi = {
 
   async config(): Promise<ConfigRow[]> {
     const { data, error } = await db().from('app_config').select('*').order('key');
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(friendlyError(error.message));
     return data as ConfigRow[];
   },
   async announcements(): Promise<AnnouncementRow[]> {
     const { data, error } = await db().from('announcements').select('*').order('created_at', { ascending: false });
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(friendlyError(error.message));
     return data as AnnouncementRow[];
   },
   async flags(): Promise<FlagRow[]> {
     const { data, error } = await db().from('feature_flags').select('*').order('key');
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(friendlyError(error.message));
     return data as FlagRow[];
   },
   async audit(filters: { action?: string; actor?: string; target?: string; since?: string }, limit: number, offset: number): Promise<{ rows: AuditRow[]; total: number }> {
@@ -133,7 +147,7 @@ export const adminApi = {
     if (filters.target) q = q.ilike('target_email', `%${filters.target}%`);
     if (filters.since) q = q.gte('timestamp', filters.since);
     const { data, error, count } = await q;
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(friendlyError(error.message));
     return { rows: (data ?? []) as AuditRow[], total: count ?? 0 };
   },
   async whoAmI(): Promise<{ email: string | null; role: string | null }> {

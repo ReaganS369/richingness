@@ -381,13 +381,18 @@ export default function Home() {
   const [showAlertsSetup, setShowAlertsSetup] = useState(false);
   const alertPrefsSaved = useAppStore(s => s.settings.alertPrefs !== undefined);
   const storeReady = useAppStore(s => s.storeReady);
+  const [tourDoneTick, setTourDoneTick] = useState(0);
   useEffect(() => {
     if (!storeReady || alertPrefsSaved || typeof window === 'undefined') return;
     if (localStorage.getItem('richingness_onboarding_completed') === 'true' && accounts.length > 0 && !localStorage.getItem('richingness_alerts_setup_seen')) {
-      setShowAlertsSetup(true);
-      track('tour_step_viewed', { step: 5 });
+      // Let the tour's closing animation finish first.
+      const t = setTimeout(() => {
+        setShowAlertsSetup(true);
+        track('tour_step_viewed', { step: 5 });
+      }, tourDoneTick ? 450 : 0);
+      return () => clearTimeout(t);
     }
-  }, [storeReady, alertPrefsSaved, accounts.length]);
+  }, [storeReady, alertPrefsSaved, accounts.length, tourDoneTick]);
 
   // Bounced from /admin by the middleware: say why instead of failing silently.
   const [adminDenied, setAdminDenied] = useState(false);
@@ -1788,6 +1793,7 @@ export default function Home() {
 
       {/* Real Interactive Onboarding Guide */}
       <OnboardingFlow
+        onComplete={() => setTourDoneTick(t => t + 1)}
         accountsCount={accounts.length}
         categoriesCount={categories.length}
         totalBalanceRupees={totalBalanceRupees}
