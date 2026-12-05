@@ -45,3 +45,34 @@ export function deepFreeze<T extends object>(obj: T): Readonly<T> {
   }
   return Object.freeze(obj);
 }
+
+/** Groups digits the Indian way: 12,34,567. */
+function groupIndian(digits: string): string {
+  if (digits.length <= 3) return digits;
+  const last3 = digits.slice(-3);
+  const rest = digits.slice(0, -3);
+  return rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + ',' + last3;
+}
+
+/**
+ * Display-only formatter for paise amounts: `₹1,23,456` (paise shown only when non-zero, or always
+ * with `{ decimals: true }`). Integer math only — no floats touch the amount.
+ */
+export function formatINR(paise: bigint, opts: { decimals?: boolean; sign?: boolean; symbol?: boolean } = {}): string {
+  const neg = paise < 0n;
+  const abs = neg ? -paise : paise;
+  const rupees = groupIndian((abs / 100n).toString());
+  const p = abs % 100n;
+  const frac = opts.decimals || p !== 0n ? '.' + p.toString().padStart(2, '0') : '';
+  const sym = opts.symbol === false ? '' : '₹';
+  const sign = neg ? '−' : opts.sign && abs > 0n ? '+' : '';
+  return `${sign}${sym}${rupees}${frac}`;
+}
+
+/** Paise → plain rupee string for an input field ("1500" or "1500.50"). */
+export function paiseToInput(paise: bigint): string {
+  const neg = paise < 0n;
+  const abs = neg ? -paise : paise;
+  const p = abs % 100n;
+  return `${neg ? '-' : ''}${abs / 100n}${p === 0n ? '' : '.' + p.toString().padStart(2, '0')}`;
+}

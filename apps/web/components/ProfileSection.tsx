@@ -30,8 +30,11 @@ import {
   ArrowDownLeft,
   Mail
 } from 'lucide-react';
-import { useAppStore, authService, IncomeSource, ScheduledSpend } from '../app/store';
-import { formatRupeesToPaise } from '@repo/shared';
+import { useAppStore, authService, IncomeSource, ScheduledSpend, rupeesToPaise } from '../app/store';
+import { useAppConfig, AllocationTemplate } from '../app/appConfig';
+import { SyncStatusCard } from './SyncStatusCard';
+import { MoneySetupNav } from './MoneySetupNav';
+import { formatRupeesToPaise, formatINR, paiseToInput } from '@repo/shared';
 import { AccountCategoriesScreen, CategoryNodeAllocation } from './AccountCategoriesScreen';
 import { CurrencySelect } from './CurrencySelect';
 import { HowItWorks } from './HowItWorks';
@@ -82,37 +85,6 @@ const DEFAULT_PROFILES: UserProfileItem[] = [
     color: '#8FAF4C',
     avatarInitials: 'PB',
     balanceNote: 'Active'
-  }
-];
-
-const BUDGET_TEMPLATES = [
-  {
-    id: 'tmpl-503020',
-    title: '50/30/20 Rule Budget',
-    category: 'Balanced Lifestyle',
-    description: '50% Needs (Rent, Food), 30% Wants (Hobbies, Dining), 20% Savings (Emergency, Investments).',
-    allocations: ['Needs: 50%', 'Wants: 30%', 'Savings: 20%']
-  },
-  {
-    id: 'tmpl-zero-based',
-    title: 'Zero-Based Budget',
-    category: 'Strict Discipline',
-    description: 'Every single rupee is assigned a specific job. Income minus all envelopes equals exactly zero.',
-    allocations: ['Fixed Costs: 45%', 'Discretionary: 25%', 'Debt Payoff: 20%', 'Buffer: 10%']
-  },
-  {
-    id: 'tmpl-freelancer',
-    title: 'Freelancer Variable Cashflow',
-    category: 'Irregular Income',
-    description: 'Designed for consultants and creators: built-in tax deduction pool and 3-month expense cushion.',
-    allocations: ['Operating Expenses: 35%', 'Tax Buffer: 25%', 'Owner Pay: 30%', 'Emergency Fund: 10%']
-  },
-  {
-    id: 'tmpl-fire',
-    title: 'FIRE Aggressive Accumulation',
-    category: 'Early Retirement',
-    description: 'High-velocity wealth building: live frugally on 40% and invest 60% into index funds.',
-    allocations: ['Essential Living: 35%', 'Joy Spending: 5%', 'Index Investments: 50%', 'Safety Pool: 10%']
   }
 ];
 
@@ -328,6 +300,7 @@ function Modal({
 
 // ── Main Settings Component ───────────────────────────────────────────────
 export function ProfileSection({ onAddCategory }: { onAddCategory?: () => void } = {}) {
+  const { templates: BUDGET_TEMPLATES } = useAppConfig();
   const session = useAppStore(state => state.session);
   const syncStatus = useAppStore(state => state.syncStatus);
   const triggerSyncPass = useAppStore(state => state.triggerSyncPass);
@@ -439,7 +412,7 @@ export function ProfileSection({ onAddCategory }: { onAddCategory?: () => void }
   const openEditIncomeModal = (src: IncomeSource) => {
     setEditingIncome(src);
     setEditIncName(src.name);
-    setEditIncAmount(src.amount.toString());
+    setEditIncAmount(paiseToInput(src.amount));
     setEditIncIsRegular(src.frequency !== 'ONE_TIME');
     setEditIncDay((src.dayOfMonth || 1).toString());
     setEditIncAllocationMode(src.allocationMode);
@@ -457,7 +430,7 @@ export function ProfileSection({ onAddCategory }: { onAddCategory?: () => void }
     }
     updateIncomeSource(editingIncome.id, {
       name: editIncName.trim() || 'Income Stream',
-      amount: amt,
+      amount: rupeesToPaise(amt),
       frequency: editIncIsRegular ? 'MONTHLY' : 'ONE_TIME',
       dayOfMonth: editIncIsRegular ? Math.max(1, Math.min(31, parseInt(editIncDay) || 1)) : undefined,
       allocationMode: editIncAllocationMode,
@@ -565,18 +538,11 @@ export function ProfileSection({ onAddCategory }: { onAddCategory?: () => void }
   const [newSpendAccount, setNewSpendAccount] = useState('');
   const [newSpendCategory, setNewSpendCategory] = useState('cat-needs');
 
-  // Account Unallocated buffers (loaded from localStorage)
-  const [unallocatedByAccount, setUnallocatedByAccount] = useState<Record<string, number>>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const raw = localStorage.getItem('richingness_unallocated_by_account_v1');
-        if (raw) return JSON.parse(raw);
-      } catch {
-        // ignore
-      }
-    }
-    return {};
-  });
+  // Money parked in Default Category per account (rupees) — synced setting, not localStorage.
+  const storeSettings = useAppStore(st => st.settings);
+  const setSetting = useAppStore(st => st.setSetting);
+  const unallocatedByAccount = (storeSettings.unallocatedByAccount as Record<string, number> | undefined) ?? {};
+  const setUnallocatedByAccount = (next: Record<string, number>) => { void setSetting('unallocatedByAccount', next); };
   const [showAddGoalModal, setShowAddGoalModal] = useState(false);
   const [showTemplatesModal, setShowTemplatesModal] = useState(false);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
@@ -915,16 +881,12 @@ export function ProfileSection({ onAddCategory }: { onAddCategory?: () => void }
   };
 
   // Apply a template: create/update its categories with the template's shares (e.g. "Needs: 50%").
-  const handleApplyTemplate = async (tmpl: typeof BUDGET_TEMPLATES[0]) => {
-    const allocations = tmpl.allocations
-      .map(line => {
-        const m = line.match(/^(.+?):\s*([\d.]+)%$/);
-        return m ? { name: m[1].trim(), percentage: Number(m[2]) } : null;
-      })
-      .filter((a): a is { name: string; percentage: number } => !!a && a.percentage > 0);
+  const handleApplyTemplate = async (tmpl: AllocationTemplate) => {
+    const allocations = tmpl.allocations.filter(a => a.name && a.percentage > 0);
     setShowTemplatesModal(false);
     if (allocations.length === 0) return;
     await syncCategoryAllocations(allocations);
+    void useAppStore.getState().setSetting('budgetTemplate', tmpl.title.split(' ')[0]);
     showToast(`"${tmpl.title}" applied — ${allocations.map(a => `${a.name} ${a.percentage}%`).join(', ')}`);
   };
 
@@ -992,13 +954,6 @@ export function ProfileSection({ onAddCategory }: { onAddCategory?: () => void }
           [targetAccId]: (unallocatedByAccount[targetAccId] || 0) + amt
         };
         setUnallocatedByAccount(nextUnallocated);
-        if (typeof window !== 'undefined') {
-          try {
-            localStorage.setItem('richingness_unallocated_by_account_v1', JSON.stringify(nextUnallocated));
-          } catch {
-            // ignore
-          }
-        }
         await addTransaction(
           targetAccId,
           'INCOME',
@@ -1027,7 +982,7 @@ export function ProfileSection({ onAddCategory }: { onAddCategory?: () => void }
       if (fundsDepositType === 'REGULAR' && fundsSaveAsRecurring) {
         addIncomeSource({
           name: finalNote,
-          amount: amt,
+          amount: rupeesToPaise(amt),
           frequency: fundsFrequency,
           dayOfMonth: parseInt(fundsDayOfMonth, 10) || 1,
           targetAccountId: targetAccId,
@@ -1060,7 +1015,7 @@ export function ProfileSection({ onAddCategory }: { onAddCategory?: () => void }
     }
     addIncomeSource({
       name: newIncName.trim(),
-      amount: amt,
+      amount: rupeesToPaise(amt),
       frequency: newIncFrequency,
       dayOfMonth: parseInt(newIncDay, 10) || 1,
       targetAccountId: newIncTargetAccount,
@@ -1084,7 +1039,7 @@ export function ProfileSection({ onAddCategory }: { onAddCategory?: () => void }
     const targetAccId = newSpendAccount || accounts[0]?.id || '';
     addScheduledSpend({
       name: newSpendName.trim(),
-      amount: amt,
+      amount: rupeesToPaise(amt),
       frequency: newSpendFrequency,
       dueDay: parseInt(newSpendDueDay, 10) || 5,
       accountId: targetAccId,
@@ -1177,6 +1132,8 @@ export function ProfileSection({ onAddCategory }: { onAddCategory?: () => void }
           </button>
         )}
       </div>
+
+      <SyncStatusCard onTurnOnSync={() => { setAuthMode('signin'); setShowAuthModal(true); }} />
 
       {/* ── Accounts & Categories Section ── */}
       <div className="space-y-3">
@@ -1502,12 +1459,12 @@ export function ProfileSection({ onAddCategory }: { onAddCategory?: () => void }
                                         </span>
                                       </div>
                                       <p className="text-2xs text-sage">
-                                        ₹{src.amount.toLocaleString('en-IN')} · Tap to adjust rules or frequency
+                                        {formatINR(src.amount)} · Tap to adjust rules or frequency
                                       </p>
                                     </div>
                                     <div className="flex items-center gap-2 shrink-0">
                                       <span className="text-xs font-bold text-brand">
-                                        +₹{src.amount.toLocaleString('en-IN')}
+                                        +{formatINR(src.amount)}
                                       </span>
                                       <Pencil className="w-3 h-3 text-sage-dim group-hover:text-fg" />
                                     </div>
@@ -1530,7 +1487,7 @@ export function ProfileSection({ onAddCategory }: { onAddCategory?: () => void }
                                         </span>
                                       </div>
                                       <p className="text-2xs text-sage">
-                                        ₹{spend.amount.toLocaleString('en-IN')} · {spend.frequency} · Deducts from {spend.categoryId.replace('cat-', '')}
+                                        {formatINR(spend.amount)} · {spend.frequency} · Deducts from {spend.categoryId.replace('cat-', '')}
                                       </p>
                                     </div>
                                     <div className="flex items-center gap-1.5 shrink-0">
@@ -1640,6 +1597,8 @@ export function ProfileSection({ onAddCategory }: { onAddCategory?: () => void }
           )}
         </div>
       </div>
+
+      <MoneySetupNav onOpenTemplates={() => setShowTemplatesModal(true)} />
 
       {/* ── Goals Section ── */}
       <div className="space-y-3">
@@ -2085,8 +2044,8 @@ export function ProfileSection({ onAddCategory }: { onAddCategory?: () => void }
                   <p className="text-2xs text-sage leading-relaxed">{tmpl.description}</p>
                   <div className="flex flex-wrap gap-1 pt-1">
                     {tmpl.allocations.map(al => (
-                      <span key={al} className="text-2xs bg-fg/5 border border-fg/10 px-1.5 py-0.5 rounded text-fg/80 font-medium">
-                        {al}
+                      <span key={al.name} className="text-2xs bg-fg/5 border border-fg/10 px-1.5 py-0.5 rounded text-fg/80 font-medium">
+                        {al.name}: {al.percentage}%
                       </span>
                     ))}
                   </div>

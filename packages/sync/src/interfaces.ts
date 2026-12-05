@@ -5,7 +5,9 @@ import {
   SavingGoal, 
   Device, 
   UserPreferences, 
-  AuditLog 
+  AuditLog,
+  GenericTable,
+  GenericRecord
 } from '@repo/database';
 import { PendingOperation } from './outbox.js';
 
@@ -26,6 +28,8 @@ export interface SyncPullResponse {
   devices: Array<Device & { hlcTimestamp: string }>;
   userPreferences: Array<UserPreferences & { hlcTimestamp: string }>;
   auditLogs: Array<AuditLog & { hlcTimestamp: string }>;
+  /** Income sources, scheduled spends, borrows, repayments, recovery events, settings. */
+  generic?: Partial<Record<GenericTable, GenericRecord[]>>;
 }
 
 export interface ISyncAdapter {

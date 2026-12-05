@@ -39,7 +39,8 @@ export function resolveConflict<T extends SyncRecord>(
   }
 
   // Rule 2: Last Write Wins by HLC timestamp comparison
-  const hlcCompare = local.hlcTimestamp.localeCompare(remote.hlcTimestamp);
+  // Rows written before HLC stamping existed have no clock: anything stamped beats them.
+  const hlcCompare = (local.hlcTimestamp ?? '').localeCompare(remote.hlcTimestamp ?? '');
 
   if (hlcCompare > 0) {
     // Local wins because its HLC is newer

@@ -73,7 +73,29 @@ export interface AuditLog {
   deviceId: string;
 }
 
-// 4. Global Repository boundaries interface
+// 4. Generic synced collections (records with an id that sync like the core tables)
+export const GENERIC_TABLES = [
+  "income_sources",
+  "scheduled_spends",
+  "category_borrows",
+  "borrow_repayments",
+  "recovery_events",
+  "user_settings"
+] as const;
+export type GenericTable = typeof GENERIC_TABLES[number];
+
+export interface GenericRecord {
+  id: string;
+  hlcTimestamp?: string;
+  updatedAt?: string;
+  deletedAt?: string | null;
+  [key: string]: unknown;
+}
+
+export type CoreTable = "accounts" | "categories" | "ledger" | "goals";
+export type RepoTable = CoreTable | "devices" | "user_preferences" | "audit_log" | GenericTable;
+
+// 5. Global Repository boundaries interface
 export interface IRepository {
   /**
    * Spawns a user-scoped repository instance gating operations.
@@ -84,12 +106,18 @@ export interface IRepository {
    * Pub/sub observer to react automatically to storage table changes.
    */
   subscribe(
-    tables: Array<'accounts' | 'categories' | 'ledger' | 'goals' | 'devices' | 'user_preferences' | 'audit_log'>,
+    tables: RepoTable[],
     callback: () => void
   ): () => void;
+
+  /**
+   * Moves every local row owned by `fromUserId` to `toUserId` (guest → signed-in upgrade).
+   * Returns how many rows moved. The outbox of the old owner is dropped: callers re-enqueue.
+   */
+  rekeyUser(fromUserId: string, toUserId: string): Promise<number>;
 }
 
-// 5. Scoped user transaction repository operation bounds
+// 6. Scoped user transaction repository operation bounds
 export interface IScopedRepository {
   /**
    * Runs multi-step operations in an atomic local database transaction with safe rollback.
@@ -123,6 +151,13 @@ export interface IScopedRepository {
   // Audit Logs CRUD
   getAuditLogs(): Promise<AuditLog[]>;
   saveAuditLog(log: AuditLog): Promise<void>;
+
+  // Generic synced collections
+  getRecords<T extends GenericRecord = GenericRecord>(table: GenericTable, includeDeleted?: boolean): Promise<T[]>;
+  saveRecord(table: GenericTable, record: GenericRecord): Promise<void>;
+
+  // Every row of a core table, soft-deleted ones included (full re-push after a guest upgrade)
+  getAllRows(table: CoreTable): Promise<Record<string, unknown>[]>;
 
   // Sync outbox queue methods
   getPendingOperations(): Promise<PendingOperation[]>;

@@ -1,4 +1,5 @@
 'use client';
+import { openBorrows, owedBy, BorrowLedgerOp } from '@repo/module-budget';
 
 import React, { useState } from 'react';
 import {
@@ -452,7 +453,8 @@ function convertAllocationsToItems(
 
     // Due = spent more than it had. Repay = it borrowed from another category and owes it back.
     const isDue = spent > effectiveAllocated;
-    const isRepay = adjustments > 0;
+    // Owes money back only for real borrows (one-off moves never create a debt).
+    const isRepay = level === 1 && owedBy(node.id, openBorrows(ledgerOps as unknown as BorrowLedgerOp[])) > 0n;
     const badges: string[] = [];
     if (isDue) badges.push('Due');
     else if (isRepay) badges.push('Repay');
@@ -579,6 +581,8 @@ export function ExpandableCategoriesTree({
   const defaultBorrowedInMonth = sumRupees(opsInMonth.filter(op => op.type === 'ADJUSTMENT' && isDefaultRef(op.referenceId)));
 
   const poolTotal = customPoolTotal !== null ? customPoolTotal : poolUpTo;
+  // Debts between categories as of the chosen month (net of repayments; moves excluded).
+  const openNow = openBorrows(opsUpTo as unknown as BorrowLedgerOp[]);
 
   // Each category's share of the pool (even split until the user sets shares).
   const shares = categoryShares(storeCategories);
@@ -891,7 +895,7 @@ export function ExpandableCategoriesTree({
         const spentThisMonth = spentBy(c.id, opsInMonth);
         // Due = spent more than it had. Repay = it borrowed from another category and owes it back.
         const isDue = spent > allocated;
-        const isRepay = borrowed > 0;
+        const isRepay = owedBy(c.id, openNow) > 0n;
         const badges: string[] = [];
         if (isDue) badges.push('Due');
         if (isRepay) badges.push('Repay');
@@ -923,7 +927,7 @@ export function ExpandableCategoriesTree({
   const defaultAvailable = Math.max(0, defaultHas - defaultSpentUpTo);
   const defaultBadges = [
     ...(defaultSpentUpTo > defaultHas ? ['Due'] : []),
-    ...(defaultBorrowedUpTo > 0 ? ['Repay'] : []),
+    ...(owedBy('cat-default-buffer', openNow) + owedBy('cat-default', openNow) > 0n ? ['Repay'] : []),
   ];
   if (defaultAvailable > 0 || defaultIncomeInMonth > 0 || defaultSpentInMonth > 0 || defaultBorrowedUpTo !== 0) categoryCards.unshift({
     id: 'cat-default-buffer',
@@ -1142,7 +1146,7 @@ export function ExpandableCategoriesTree({
           for (const l of lenders) {
             const amt = Math.min(l.amount, left);
             if (amt <= 0) break;
-            await borrowFromCategory(target.id, l.id, BigInt(Math.round(amt * 100)), accountId);
+            await borrowFromCategory(target.id, l.id, BigInt(Math.round(amt * 100)), accountId, { kind: 'repayment' });
             left -= amt;
           }
           setSheetBusy(false);

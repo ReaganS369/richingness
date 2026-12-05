@@ -157,3 +157,19 @@ describe('Finance Core Ledger Engine', () => {
     expect(transJuly.amount).toBe(83500n);
   });
 });
+
+import { createReversal, reversedIds, computeAccountBalances as balancesForReversal } from './index.js';
+
+describe('append-only reversals', () => {
+  it('nets an expense back to zero with a compensating entry', () => {
+    const acct = { id: 'a1', name: 'Cash', type: 'cash' as const, currency: 'INR' };
+    const spend = { id: 'op-1', accountId: 'a1', type: 'EXPENSE' as const, amount: 4000n, currency: 'INR', exchangeRate: 1, date: new Date(), referenceId: 'cat-food' };
+    const rev = createReversal(spend);
+    expect(rev.id).toBe('op-rev-op-1');
+    expect(rev.amount).toBe(-4000n);
+    const bal = balancesForReversal([acct], [spend, rev]).get('a1');
+    expect(bal?.clearedBalance).toBe(0n);
+    expect(reversedIds([spend, rev]).has('op-1')).toBe(true);
+    expect(() => createReversal(rev)).toThrow();
+  });
+});

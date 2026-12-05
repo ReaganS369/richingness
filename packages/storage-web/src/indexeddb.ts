@@ -3,13 +3,30 @@ import { Account, LedgerOperation } from '@repo/module-finance';
 import { BudgetCategory } from '@repo/module-budget';
 import { SavingGoal } from '@repo/module-goals';
 import { PendingOperation } from '@repo/sync';
-import { 
-  IRepository, 
-  IScopedRepository, 
-  Device, 
-  UserPreferences, 
-  AuditLog 
+import {
+  IRepository,
+  IScopedRepository,
+  Device,
+  UserPreferences,
+  AuditLog,
+  GenericTable,
+  GenericRecord,
+  GENERIC_TABLES,
+  CoreTable,
+  RepoTable
 } from '@repo/database';
+
+/** Dexie table property for each generic synced collection. */
+const GENERIC_DEXIE: Record<GenericTable, string> = {
+  income_sources: 'incomeSources',
+  scheduled_spends: 'scheduledSpends',
+  category_borrows: 'categoryBorrows',
+  borrow_repayments: 'borrowRepayments',
+  recovery_events: 'recoveryEvents',
+  user_settings: 'userSettings'
+};
+
+type GenericRow = GenericRecord & { userId: string; pk: string };
 
 class RichingnessDexie extends Dexie {
   accounts!: Table<Account & { userId: string }, string>;
@@ -21,6 +38,12 @@ class RichingnessDexie extends Dexie {
   auditLogs!: Table<AuditLog, string>;
   syncOutbox!: Table<PendingOperation & { userId: string }, string>;
   syncMetadata!: Table<{ key: string; value: string }, string>;
+  incomeSources!: Table<GenericRow, string>;
+  scheduledSpends!: Table<GenericRow, string>;
+  categoryBorrows!: Table<GenericRow, string>;
+  borrowRepayments!: Table<GenericRow, string>;
+  recoveryEvents!: Table<GenericRow, string>;
+  userSettings!: Table<GenericRow, string>;
 
   constructor() {
     super('RichingnessDB');
@@ -35,6 +58,20 @@ class RichingnessDexie extends Dexie {
       syncOutbox: 'id, userId, table',
       syncMetadata: 'key'
     });
+    // v2: generic synced collections. Primary key is `<userId>::<id>` so two local profiles
+    // (guest + signed-in) can hold rows with the same id without overwriting each other.
+    this.version(2).stores({
+      incomeSources: 'pk, userId, id, deletedAt',
+      scheduledSpends: 'pk, userId, id, deletedAt',
+      categoryBorrows: 'pk, userId, id, deletedAt',
+      borrowRepayments: 'pk, userId, id, deletedAt',
+      recoveryEvents: 'pk, userId, id, deletedAt',
+      userSettings: 'pk, userId, id, deletedAt'
+    });
+  }
+
+  generic(table: GenericTable): Table<GenericRow, string> {
+    return (this as unknown as Record<string, Table<GenericRow, string>>)[GENERIC_DEXIE[table]];
   }
 }
 
@@ -52,10 +89,42 @@ export class WebRepository implements IRepository {
     return new WebScopedRepository(this.db, userId, this.notify.bind(this));
   }
 
-  public subscribe(
-    tables: Array<'accounts' | 'categories' | 'ledger' | 'goals' | 'devices' | 'user_preferences' | 'audit_log'>,
-    callback: () => void
-  ): () => void {
+  public async rekeyUser(fromUserId: string, toUserId: string): Promise<number> {
+    if (fromUserId === toUserId) return 0;
+    let moved = 0;
+    const db = this.db;
+    const coreTables = [db.accounts, db.categories, db.ledger, db.goals, db.devices, db.auditLogs] as unknown as Table<Record<string, unknown>, string>[];
+    const genericTables = GENERIC_TABLES.map(t => db.generic(t));
+    await db.transaction('rw', [...coreTables, ...genericTables, db.syncOutbox, db.userPreferences], async () => {
+      for (const table of coreTables) {
+        const rows = await table.where('userId').equals(fromUserId).toArray();
+        for (const row of rows) {
+          await table.put({ ...row, userId: toUserId });
+          moved++;
+        }
+      }
+      for (const table of genericTables) {
+        const rows = await table.where('userId').equals(fromUserId).toArray();
+        for (const row of rows) {
+          // Keep the signed-in copy if the same record already exists there.
+          const targetPk = `${toUserId}::${row.id}`;
+          const existing = await table.get(targetPk);
+          if (!existing) {
+            await table.put({ ...row, userId: toUserId, pk: targetPk });
+            moved++;
+          }
+          await table.delete(row.pk);
+        }
+      }
+      // The old owner's outbox is meaningless now; the caller re-enqueues a full push.
+      const stale = await db.syncOutbox.where('userId').equals(fromUserId).primaryKeys();
+      await db.syncOutbox.bulkDelete(stale as string[]);
+    });
+    this.notify(['accounts', 'categories', 'ledger', 'goals', ...GENERIC_TABLES]);
+    return moved;
+  }
+
+  public subscribe(tables: RepoTable[], callback: () => void): () => void {
     for (const t of tables) {
       if (!this.listeners.has(t)) {
         this.listeners.set(t, new Set());
@@ -69,19 +138,30 @@ export class WebRepository implements IRepository {
     };
   }
 
+  private pendingTables = new Set<string>();
+  private notifyTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /**
+   * Listeners re-read tables, so they must never run inside the writer's transaction (their
+   * queries would outlive it and Dexie aborts with PrematureCommitError). Notifications are
+   * coalesced and delivered on a macrotask, outside any transaction zone.
+   */
   private notify(tables: string[]) {
-    const notified = new Set<Listener>();
-    for (const t of tables) {
-      const list = this.listeners.get(t);
-      if (list) {
-        for (const cb of list) {
-          notified.add(cb);
-        }
+    for (const t of tables) this.pendingTables.add(t);
+    if (this.notifyTimer) return;
+    this.notifyTimer = setTimeout(() => {
+      this.notifyTimer = null;
+      const fired = [...this.pendingTables];
+      this.pendingTables.clear();
+      const notified = new Set<Listener>();
+      for (const t of fired) {
+        const list = this.listeners.get(t);
+        if (list) for (const cb of list) notified.add(cb);
       }
-    }
-    for (const cb of notified) {
-      cb();
-    }
+      Dexie.ignoreTransaction(() => {
+        for (const cb of notified) cb();
+      });
+    }, 0);
   }
 
   public async closeAndWipe(): Promise<void> {
@@ -116,7 +196,8 @@ class WebScopedRepository implements IScopedRepository {
       this.db.userPreferences,
       this.db.auditLogs,
       this.db.syncOutbox,
-      this.db.syncMetadata
+      this.db.syncMetadata,
+      ...GENERIC_TABLES.map(t => this.db.generic(t))
     ];
     return this.db.transaction('rw', allTables, async () => {
       return callback(this);
@@ -214,6 +295,23 @@ class WebScopedRepository implements IScopedRepository {
     const record = { ...log, userId: this.userId };
     await this.db.auditLogs.put(record);
     this.notify(['audit_log']);
+  }
+
+  public async getRecords<T extends GenericRecord = GenericRecord>(table: GenericTable, includeDeleted = false): Promise<T[]> {
+    const rows = await this.db.generic(table).where('userId').equals(this.userId).toArray();
+    return rows
+      .filter(r => includeDeleted || !r.deletedAt)
+      .map(({ pk: _pk, userId: _u, ...rest }) => rest as unknown as T);
+  }
+
+  public async saveRecord(table: GenericTable, record: GenericRecord): Promise<void> {
+    await this.db.generic(table).put({ ...record, userId: this.userId, pk: `${this.userId}::${record.id}` });
+    this.notify([table]);
+  }
+
+  public async getAllRows(table: CoreTable): Promise<Record<string, unknown>[]> {
+    const t = (this.db as unknown as Record<string, Table<Record<string, unknown>, string>>)[table];
+    return t.where('userId').equals(this.userId).toArray();
   }
 
   public async getPendingOperations(): Promise<PendingOperation[]> {

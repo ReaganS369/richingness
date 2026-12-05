@@ -1,17 +1,26 @@
 import { create } from 'zustand';
-import { 
-  buildCategoryTree, 
-  aggregateCategoryTree, 
+import {
+  buildCategoryTree,
+  aggregateCategoryTree,
   recommendRecovery,
   BudgetCategory,
   CategoryNode,
-  RecoverySource
+  RecoverySource,
+  BorrowRecord,
+  RepaymentMode,
+  borrowOpIds,
+  moveOpIds,
+  openBorrows,
+  planRepayments
 } from '@repo/module-budget';
 
-import { 
-  computeAccountBalances, 
-  calculateNetWorth, 
+import {
+  computeAccountBalances,
+  calculateNetWorth,
   createTransferOperations,
+  createReversal,
+  reversedIds,
+  isReversal,
   Account,
   LedgerOperation,
   AccountBalance
@@ -37,12 +46,42 @@ import {
 } from '@repo/sync';
 
 import { WebRepository } from '@repo/storage-web';
-import { IRepository } from '@repo/database';
+import { IRepository, IScopedRepository, GenericTable, GenericRecord } from '@repo/database';
+import { track, deviceInfo, clearCloudUnavailable } from './telemetry';
 import { requestStoragePersistence } from './storageService';
-import { budgetTreeAmounts, recoverySources } from '../components/categoryShares';
+import { budgetTreeAmounts, recoverySources, categoryMoney } from '../components/categoryShares';
 
-export type TabId = 'dashboard' | 'accounts' | 'budget' | 'transactions' | 'goals' | 'reports' | 'settings';
+export type TabId = 'dashboard' | 'accounts' | 'budget' | 'transactions' | 'goals' | 'reports' | 'settings' | 'recurring' | 'borrowed';
+export const TAB_IDS: TabId[] = ['dashboard', 'accounts', 'budget', 'transactions', 'goals', 'reports', 'settings', 'recurring', 'borrowed'];
 export type SyncStatusType = 'offline' | 'connecting' | 'pulling' | 'pushing' | 'synced' | 'failed' | 'conflict' | 'syncing' | 'pending';
+
+export interface AlertPrefs {
+  almostUsedUp: boolean;
+  overspent: boolean;
+  billsDue: boolean;
+  repaymentDue: boolean;
+}
+export const DEFAULT_ALERT_PREFS: AlertPrefs = { almostUsedUp: true, overspent: true, billsDue: true, repaymentDue: true };
+
+export interface RecoveryEvent {
+  id: string;
+  categoryId: string;
+  deficit: bigint;
+  resolution: 'borrow' | 'move';
+  sourceCategoryId: string;
+  amount: bigint;
+  mode?: RepaymentMode;
+  createdAt: string;
+}
+
+export interface BorrowRepayment {
+  id: string;
+  lenderCategoryId: string;
+  borrowerCategoryId: string;
+  amount: bigint;
+  trigger: 'manual' | 'auto' | 'flexible';
+  createdAt: string;
+}
 
 export interface UserSession {
   id: string;
@@ -55,10 +94,11 @@ export interface UserSession {
 export interface IncomeSource {
   id: string;
   name: string;
-  amount: number; // in Rupees
+  amount: bigint; // paise
   frequency: 'ONE_TIME' | 'MONTHLY' | 'BI_WEEKLY' | 'WEEKLY';
   dayOfMonth?: number; // 1-31
   targetAccountId: string | 'GLOBAL';
+  /** SPREAD = split across categories by their shares (the paycheck auto-allocation rule). */
   allocationMode: 'SPREAD' | 'DIRECT_CATEGORY';
   targetCategoryId?: string;
   isActive: boolean;
@@ -68,14 +108,18 @@ export interface IncomeSource {
 export interface ScheduledSpend {
   id: string;
   name: string;
-  amount: number; // in Rupees
+  amount: bigint; // paise
   frequency: 'MONTHLY' | 'QUARTERLY' | 'YEARLY' | 'ONE_TIME';
   dueDay: number; // 1-31
   accountId: string;
   categoryId: string;
   status: 'ACTIVE' | 'PAID' | 'PAID_EARLY';
+  /** BILL (utilities, rent), EMI (loan instalment) or SUBSCRIPTION. */
+  kind?: 'BILL' | 'EMI' | 'SUBSCRIPTION';
+  startDate?: string;
   lastPaidDate?: string;
-  nextDueDate: string;
+  /** Legacy display string; the real next date comes from nextDueDate() in @repo/module-budget. */
+  nextDueDate?: string;
 }
 
 interface AppState {
@@ -100,10 +144,26 @@ interface AppState {
   goals: SavingGoal[];
   incomeSources: IncomeSource[];
   scheduledSpends: ScheduledSpend[];
-  
+  borrowRecords: BorrowRecord[];
+  borrowRepayments: BorrowRepayment[];
+  recoveryEvents: RecoveryEvent[];
+  /** Synced key/value settings (alert prefs, unallocated money per account, …). */
+  settings: Record<string, unknown>;
+  syncError: string | null;
+  pendingChanges: number;
+  lastSyncedAt: string | null;
+  storeReady: boolean;
+
   // Storage & Sync Controllers
   initializeStore: (userId: string) => Promise<void>;
   triggerSyncPass: () => Promise<void>;
+  setSetting: (key: string, value: unknown) => Promise<void>;
+  getAlertPrefs: () => AlertPrefs;
+  reverseTransaction: (opId: string) => Promise<void>;
+  repayBorrow: (lenderId: string, borrowerId: string, amount: bigint, trigger?: BorrowRepayment['trigger']) => Promise<void>;
+  changeBorrowPlan: (lenderId: string, borrowerId: string, mode: RepaymentMode) => Promise<void>;
+  runAutoRepayments: (modes: RepaymentMode[], available: (categoryId: string) => bigint) => Promise<number>;
+  recordRecovery: (event: Omit<RecoveryEvent, 'id' | 'createdAt'>) => Promise<void>;
 
   // Auth Initialization
   initAuth: () => void;
@@ -152,19 +212,21 @@ interface AppState {
   ) => Promise<void>;
 
   // Income Sources & Scheduled Spends Actions
-  addIncomeSource: (source: Omit<IncomeSource, 'id'>) => void;
-  updateIncomeSource: (id: string, updates: Partial<IncomeSource>) => void;
-  deleteIncomeSource: (id: string) => void;
-  addScheduledSpend: (spend: Omit<ScheduledSpend, 'id' | 'status'>) => void;
-  updateScheduledSpend: (id: string, updates: Partial<ScheduledSpend>) => void;
-  deleteScheduledSpend: (id: string) => void;
+  addIncomeSource: (source: Omit<IncomeSource, 'id'>) => Promise<void>;
+  updateIncomeSource: (id: string, updates: Partial<IncomeSource>) => Promise<void>;
+  deleteIncomeSource: (id: string) => Promise<void>;
+  addScheduledSpend: (spend: Omit<ScheduledSpend, 'id' | 'status'>) => Promise<void>;
+  updateScheduledSpend: (id: string, updates: Partial<ScheduledSpend>) => Promise<void>;
+  deleteScheduledSpend: (id: string) => Promise<void>;
   payScheduledSpendEarly: (id: string) => Promise<void>;
-  depositFromIncomeSource: (sourceId: string, customAmount?: number) => Promise<void>;
+  /** customAmount in paise. */
+  depositFromIncomeSource: (sourceId: string, customAmount?: bigint) => Promise<void>;
   borrowFromCategory: (
     fromCategoryId: string,
     toCategoryId: string,
     amountPaise: bigint,
-    accountId: string
+    accountId: string,
+    options?: { kind?: 'borrow' | 'repayment' | 'move'; mode?: RepaymentMode; source?: string }
   ) => Promise<void>;
   resetMonthlyExpenses: () => Promise<void>;
   resetAccountLedger: () => Promise<void>;
@@ -230,11 +292,200 @@ export const getUserKey = (session: UserSession | null): string => {
 let globalRepository: IRepository | null = null;
 let activeSyncEngine: SyncEngine | null = null;
 let activeSyncWorker: BackgroundSyncWorker | null = null;
+let unsubscribeRepo: (() => void) | null = null;
+
+let activeUserKey: string | null = null;
+const GUEST_KEY = 'richingness_guest_user';
+export const APP_VERSION = '1.0.0';
+
+/**
+ * Mirrors the Supabase access token into a first-party cookie so the Next.js middleware can check
+ * admin rights server-side before serving /admin. The token already lives in localStorage, so this
+ * adds no new exposure; it expires with the token and is cleared on sign-out.
+ */
+function syncAuthCookie(on: boolean) {
+  if (typeof document === 'undefined') return;
+  const secure = typeof location !== 'undefined' && location.protocol === 'https:' ? '; Secure' : '';
+  if (!on || !supabase) {
+    document.cookie = `rch-at=; Max-Age=0; path=/; SameSite=Lax${secure}`;
+    return;
+  }
+  supabase.auth.getSession().then(({ data }) => {
+    const token = data.session?.access_token;
+    const maxAge = Math.max(60, (data.session?.expires_at ?? 0) - Math.floor(Date.now() / 1000));
+    if (token) document.cookie = `rch-at=${token}; Max-Age=${maxAge}; path=/; SameSite=Lax${secure}`;
+  }).catch(() => {});
+}
+
+/** Register this browser in richingness.devices (admin: devices by platform, user device count). */
+async function registerDevice(repo: IScopedRepository) {
+  if (!activeSyncEngine || !supabase) return;
+  const { data } = await supabase.auth.getSession();
+  const uid = data.session?.user?.id;
+  if (!uid) return;
+  const info = deviceInfo();
+  const now = new Date();
+  const existing = (await repo.getDevices()).find(d => d.deviceId === info.deviceId);
+  const record = {
+    deviceId: info.deviceId,
+    userId: uid,
+    platform: info.platform,
+    platformVersion: info.platformVersion,
+    deviceName: info.deviceName,
+    appVersion: APP_VERSION,
+    lastSeen: now,
+    syncVersion: '2',
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now
+  };
+  await repo.saveDevice(record);
+  await activeSyncEngine.enqueueOperation('devices', 'update', { ...record, lastSeen: now.toISOString(), createdAt: new Date(record.createdAt).toISOString() });
+}
+
+/**
+ * Small, content-free health report for the admin Support screen: sync state, last error and
+ * app version. Never includes amounts, names or any ledger content.
+ */
+let lastDiagnosticsAt = 0;
+async function reportDiagnostics(state: string, error: string | null, pending: number) {
+  if (!supabase || !activeUserKey || activeUserKey === GUEST_KEY) return;
+  const nowMs = Date.now();
+  if (state === 'synced' && nowMs - lastDiagnosticsAt < 5 * 60_000) return;
+  lastDiagnosticsAt = nowMs;
+  const { data } = await supabase.auth.getSession();
+  const uid = data.session?.user?.id;
+  if (!uid) return;
+  const info = deviceInfo();
+  await supabase.schema('richingness').from('client_diagnostics').upsert({
+    user_id: uid,
+    device_id: info.deviceId,
+    platform: info.platform,
+    app_version: APP_VERSION,
+    sync_status: state,
+    last_error: error ? error.slice(0, 500) : null,
+    pending_count: pending,
+    updated_at: new Date().toISOString()
+  }, { onConflict: 'user_id,device_id' });
+}
+
+/**
+ * Guest → signed-in upgrade. Everything created as a guest on this device moves to the
+ * signed-in profile and is queued for upload (a full snapshot, not just the outbox), then the
+ * first sync pass pulls whatever the account already has in the cloud and merges by record id.
+ * Returns the number of local rows that moved.
+ */
+async function upgradeGuestData(toKey: string): Promise<number> {
+  if (typeof window === 'undefined') return 0;
+  const repo = globalRepository ?? new WebRepository();
+  const guest = repo.forUser(GUEST_KEY);
+  const hasGuestData =
+    (await guest.getAccounts()).length > 0 ||
+    (await guest.getLedger()).length > 0 ||
+    (await guest.getCategories()).length > 0 ||
+    (await guest.getRecords('income_sources')).length > 0 ||
+    (await guest.getRecords('scheduled_spends')).length > 0;
+  if (!hasGuestData) return 0;
+  // Make sure localStorage-only data reaches IndexedDB before it moves.
+  const prevKey = activeUserKey;
+  activeUserKey = GUEST_KEY;
+  await migrateLegacyLocalStorage(guest);
+  activeUserKey = prevKey;
+  const moved = await repo.rekeyUser(GUEST_KEY, toKey);
+  const target = repo.forUser(toKey);
+  await target.saveMetadata('needsFullSnapshot', '1');
+  await target.saveMetadata('guestUpgradedAt', new Date().toISOString());
+  return moved;
+}
 
 const STORAGE_INCOME_KEY = 'richingness_income_sources_v1';
 const STORAGE_SPENDS_KEY = 'richingness_scheduled_spends_v1';
+const STORAGE_UNALLOCATED_KEY = 'richingness_unallocated_by_account_v1';
+export const SETTING_UNALLOCATED = 'unallocatedByAccount';
+export const SETTING_ALERTS = 'alertPrefs';
 
-export const DEFAULT_INCOME_SOURCES: IncomeSource[] = [
+function newId(prefix: string) {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/** Rupees (number, from old localStorage data or a text field) → paise. */
+export function rupeesToPaise(r: number | string | bigint | undefined | null): bigint {
+  if (typeof r === 'bigint') return r;
+  const n = typeof r === 'string' ? parseFloat(r) : (r ?? 0);
+  return Number.isFinite(n) ? BigInt(Math.round(n * 100)) : 0n;
+}
+
+function scopedRepo(): IScopedRepository | null {
+  if (!globalRepository || !activeUserKey) return null;
+  return globalRepository.forUser(activeUserKey);
+}
+
+/**
+ * Save a generic record locally and queue it for the cloud, stamped with one HLC so the local copy
+ * and the uploaded copy agree during conflict resolution.
+ */
+async function persistGeneric(table: GenericTable, record: GenericRecord, op: 'insert' | 'update' | 'delete') {
+  const repo = scopedRepo();
+  if (!repo) return;
+  const stamp = activeSyncEngine ? await activeSyncEngine.stamp() : { hlcTimestamp: '', updatedAt: new Date().toISOString() };
+  const stamped: GenericRecord = { ...record, ...stamp, ...(op === 'delete' ? { deletedAt: new Date().toISOString() } : {}) };
+  await repo.saveRecord(table, stamped);
+  if (activeSyncEngine) await activeSyncEngine.enqueueOperation(table, op, { ...stamped });
+}
+
+function readLegacy<T>(key: string): T | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One-time move of data that used to live only in localStorage into IndexedDB + the outbox.
+ * Rupee amounts become paise. The localStorage keys are removed afterwards.
+ */
+async function migrateLegacyLocalStorage(repo: IScopedRepository) {
+  if (typeof window === 'undefined') return;
+  if (await repo.getMetadata('legacyLocalStorageMigrated')) return;
+  const incomes = readLegacy<Array<Record<string, unknown>>>(STORAGE_INCOME_KEY) || [];
+  for (const raw of incomes) {
+    await persistGeneric('income_sources', { ...raw, id: String(raw.id), amount: rupeesToPaise(raw.amount as number) }, 'insert');
+  }
+  const spends = readLegacy<Array<Record<string, unknown>>>(STORAGE_SPENDS_KEY) || [];
+  for (const raw of spends) {
+    await persistGeneric('scheduled_spends', { ...raw, id: String(raw.id), amount: rupeesToPaise(raw.amount as number), kind: raw.kind ?? 'BILL' }, 'insert');
+  }
+  const unallocated = readLegacy<Record<string, number>>(STORAGE_UNALLOCATED_KEY);
+  if (unallocated) {
+    await persistGeneric('user_settings', { id: SETTING_UNALLOCATED, value: unallocated }, 'insert');
+  }
+  try {
+    localStorage.removeItem(STORAGE_INCOME_KEY);
+    localStorage.removeItem(STORAGE_SPENDS_KEY);
+    localStorage.removeItem(STORAGE_UNALLOCATED_KEY);
+  } catch { /* ignore */ }
+  await repo.saveMetadata('legacyLocalStorageMigrated', new Date().toISOString());
+}
+
+/** What each base category can spend right now, in paise (same numbers as the Home cards). */
+function availableInCategory(state: { categories: BudgetCategory[]; ledger: LedgerOperation[]; accounts: Account[] }) {
+  const money = categoryMoney(state.categories, state.ledger, new Set(state.accounts.map(a => a.id)));
+  return (categoryId: string): bigint => {
+    const m = money.byId.get(categoryId);
+    if (m) return BigInt(Math.round(m.available * 100));
+    return 0n;
+  };
+}
+
+function settingsMap(rows: GenericRecord[]): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const r of rows) out[r.id] = (r as { value?: unknown }).value;
+  return out;
+}
+
+export const DEFAULT_INCOME_SOURCES: Array<Omit<IncomeSource, 'amount'> & { amount: number }> = [
   {
     id: 'inc-salary',
     name: 'Primary Salary',
@@ -257,7 +508,7 @@ export const DEFAULT_INCOME_SOURCES: IncomeSource[] = [
   }
 ];
 
-export const DEFAULT_SCHEDULED_SPENDS: ScheduledSpend[] = [
+export const DEFAULT_SCHEDULED_SPENDS: Array<Omit<ScheduledSpend, 'amount'> & { amount: number }> = [
   {
     id: 'spend-rent-emi',
     name: 'Home Rent / Housing EMI',
@@ -282,28 +533,6 @@ export const DEFAULT_SCHEDULED_SPENDS: ScheduledSpend[] = [
   }
 ];
 
-function loadStoredIncomeSources(): IncomeSource[] {
-  if (typeof window === 'undefined') return [];
-  try {
-    const raw = localStorage.getItem(STORAGE_INCOME_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch {
-    // ignore
-  }
-  return [];
-}
-
-function loadStoredScheduledSpends(): ScheduledSpend[] {
-  if (typeof window === 'undefined') return [];
-  try {
-    const raw = localStorage.getItem(STORAGE_SPENDS_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch {
-    // ignore
-  }
-  return [];
-}
-
 export const useAppStore = create<AppState>((set, get) => ({
   session: DEFAULT_GUEST_SESSION,
   syncStatus: 'offline',
@@ -314,8 +543,16 @@ export const useAppStore = create<AppState>((set, get) => ({
   categories: [],
   ledger: [],
   goals: [],
-  incomeSources: loadStoredIncomeSources(),
-  scheduledSpends: loadStoredScheduledSpends(),
+  incomeSources: [],
+  scheduledSpends: [],
+  borrowRecords: [],
+  borrowRepayments: [],
+  recoveryEvents: [],
+  settings: {},
+  syncError: null,
+  pendingChanges: 0,
+  lastSyncedAt: null,
+  storeReady: false,
 
   initializeStore: async (userId: string) => {
     if (typeof window === 'undefined') return;
@@ -324,6 +561,10 @@ export const useAppStore = create<AppState>((set, get) => ({
       activeSyncWorker.stop();
       activeSyncWorker = null;
     }
+    if (unsubscribeRepo) {
+      unsubscribeRepo();
+      unsubscribeRepo = null;
+    }
 
     // 1. Initialize IndexedDB WebRepository
     const repo = new WebRepository();
@@ -331,29 +572,64 @@ export const useAppStore = create<AppState>((set, get) => ({
 
     // 2. Initialize sync components
     const supabaseAdapter = new SupabaseSyncAdapter(supabase);
-    const syncEng = new SyncEngine(scopedRepo, supabaseAdapter, 'web-client-device');
+    const device = deviceInfo();
+    const syncEng = new SyncEngine(scopedRepo, supabaseAdapter, device.deviceId);
     const worker = new BackgroundSyncWorker(syncEng, 15000);
 
     globalRepository = repo;
     activeSyncEngine = syncEng;
     activeSyncWorker = worker;
+    activeUserKey = userId;
+
+    const loadGeneric = async () => {
+      const [incomeSources, scheduledSpends, borrowRecords, borrowRepayments, recoveryEvents, settingRows] = await Promise.all([
+        scopedRepo.getRecords('income_sources'),
+        scopedRepo.getRecords('scheduled_spends'),
+        scopedRepo.getRecords('category_borrows'),
+        scopedRepo.getRecords('borrow_repayments'),
+        scopedRepo.getRecords('recovery_events'),
+        scopedRepo.getRecords('user_settings')
+      ]);
+      set({
+        incomeSources: incomeSources as unknown as IncomeSource[],
+        scheduledSpends: scheduledSpends as unknown as ScheduledSpend[],
+        borrowRecords: borrowRecords as unknown as BorrowRecord[],
+        borrowRepayments: borrowRepayments as unknown as BorrowRepayment[],
+        recoveryEvents: recoveryEvents as unknown as RecoveryEvent[],
+        settings: settingsMap(settingRows)
+      });
+    };
 
     // 3. Register change observers on repository tables
-    repo.subscribe(
-      ['accounts', 'categories', 'ledger', 'goals'],
+    unsubscribeRepo = repo.subscribe(
+      ['accounts', 'categories', 'ledger', 'goals', 'income_sources', 'scheduled_spends', 'category_borrows', 'borrow_repayments', 'recovery_events', 'user_settings'],
       async () => {
+        if (activeUserKey !== userId) return;
         const accounts = await scopedRepo.getAccounts();
         const categories = await scopedRepo.getCategories();
         const ledger = await scopedRepo.getLedger();
         const goals = await scopedRepo.getGoals();
         set({ accounts, categories, ledger, goals });
+        await loadGeneric();
       }
     );
 
     // Observe sync engine state changes
     syncEng.onStatusChange((event) => {
-      set({ syncStatus: event.state as SyncStatusType });
+      set({
+        syncStatus: event.state as SyncStatusType,
+        syncError: event.state === 'failed' ? event.errorMessage ?? 'Sync failed' : null,
+        pendingChanges: event.pendingCount ?? 0,
+        lastSyncedAt: event.lastSyncedAt ? new Date(event.lastSyncedAt).toISOString() : get().lastSyncedAt
+      });
+      if (event.state === 'failed' || event.state === 'synced') {
+        reportDiagnostics(event.state, event.errorMessage ?? null, event.pendingCount ?? 0).catch(() => {});
+      }
     });
+
+    // Data that used to live only in localStorage moves into the repo (and the outbox) once.
+    await migrateLegacyLocalStorage(scopedRepo);
+    await loadGeneric();
 
     // 4. Request persistent browser storage permission (offline-first persistence)
     if (typeof window !== 'undefined') {
@@ -414,25 +690,139 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
     categories = cleanedCategories;
 
-    set({ accounts, categories, ledger, goals });
+    set({ accounts, categories, ledger, goals, storeReady: true });
+
+    // Flexible repayment plans settle once a month, from whatever the borrower has spare.
+    const monthTag = new Date().toISOString().slice(0, 7);
+    const lastFlex = get().settings.lastFlexibleRepayMonth as string | undefined;
+    if (lastFlex !== monthTag) {
+      if (lastFlex) await get().runAutoRepayments(['flexible'], availableInCategory(get())).catch(() => 0);
+      await get().setSetting('lastFlexibleRepayMonth', monthTag);
+    }
 
     // 6. Start background sync service only if authenticated
-    if (supabase && userId !== 'richingness_guest_user') {
+    if (supabase && userId !== GUEST_KEY) {
       const schemaCheck = await supabaseAdapter.verifySchema();
+      if (activeUserKey !== userId) return;
       if (schemaCheck.valid) {
+        clearCloudUnavailable();
+        if (await scopedRepo.getMetadata('needsFullSnapshot')) {
+          const queued = await syncEng.enqueueFullSnapshot();
+          await scopedRepo.saveMetadata('needsFullSnapshot', '');
+          track('guest_upgraded', { rows: queued });
+        }
+        await registerDevice(scopedRepo).catch(() => {});
         worker.start();
       } else {
-        set({ syncStatus: 'offline' });
+        set({
+          syncStatus: 'failed',
+          syncError: schemaCheck.missingTables.includes('schema_not_exposed')
+            ? 'Cloud schema not exposed yet — see docs/HANDOFF.md'
+            : schemaCheck.missingTables.includes('connection_failure')
+              ? 'Offline — changes are saved on this device'
+              : `Cloud tables missing (${schemaCheck.missingTables.slice(0, 3).join(', ')}) — apply the migrations`
+        });
       }
     } else {
-      set({ syncStatus: 'offline' });
+      set({ syncStatus: 'offline', syncError: null });
     }
   },
 
   triggerSyncPass: async () => {
+    clearCloudUnavailable();
     if (activeSyncWorker) {
       await activeSyncWorker.triggerSync();
+    } else if (activeUserKey && activeUserKey !== GUEST_KEY) {
+      await get().initializeStore(activeUserKey);
     }
+  },
+
+  setSetting: async (key, value) => {
+    set(state => ({ settings: { ...state.settings, [key]: value } }));
+    await persistGeneric('user_settings', { id: key, value }, 'update');
+  },
+
+  getAlertPrefs: () => ({ ...DEFAULT_ALERT_PREFS, ...((get().settings[SETTING_ALERTS] as Partial<AlertPrefs>) || {}) }),
+
+  reverseTransaction: async (opId) => {
+    const repo = scopedRepo();
+    if (!repo) return;
+    const ledger = get().ledger;
+    const original = ledger.find(l => l.id === opId);
+    if (!original || isReversal(original) || reversedIds(ledger).has(opId)) return;
+    // A transfer is two rows; reverse both halves together.
+    const group = original.type === 'TRANSFER_OUT' || original.type === 'TRANSFER_IN'
+      ? ledger.filter(l => l.referenceId === original.referenceId && (l.type === 'TRANSFER_OUT' || l.type === 'TRANSFER_IN'))
+      : [original];
+    const reversals = group.map(op => createReversal(op));
+    await repo.runInTransaction(async (txn) => {
+      for (const op of reversals) {
+        await txn.saveTransaction(op);
+        if (activeSyncEngine) await activeSyncEngine.enqueueOperation('ledger', 'insert', { ...op } as unknown as Record<string, unknown>);
+      }
+      // Undo the goal contribution the original made.
+      for (const op of group) {
+        if (op.type === 'EXPENSE' && typeof op.referenceId === 'string' && op.referenceId.startsWith('goal-')) {
+          const goal = get().goals.find(g => g.id === op.referenceId);
+          if (goal) {
+            const updatedGoal = { ...goal, currentAmount: goal.currentAmount - op.amount };
+            await txn.saveGoal(updatedGoal);
+            if (activeSyncEngine) await activeSyncEngine.enqueueOperation('goals', 'update', { ...updatedGoal } as unknown as Record<string, unknown>);
+          }
+        }
+      }
+    });
+    set(state => ({ ledger: [...state.ledger, ...reversals.filter(r => !state.ledger.some(l => l.id === r.id))] }));
+  },
+
+  repayBorrow: async (lenderId, borrowerId, amount, trigger = 'manual') => {
+    const accountId = get().accounts[0]?.id;
+    if (!accountId || amount <= 0n) return;
+    await get().borrowFromCategory(borrowerId, lenderId, amount, accountId, { kind: 'repayment' });
+    const rec: BorrowRepayment = {
+      id: newId('rpy'),
+      lenderCategoryId: lenderId,
+      borrowerCategoryId: borrowerId,
+      amount,
+      trigger,
+      createdAt: new Date().toISOString()
+    };
+    set(state => ({ borrowRepayments: [...state.borrowRepayments, rec] }));
+    await persistGeneric('borrow_repayments', rec as unknown as GenericRecord, 'insert');
+  },
+
+  changeBorrowPlan: async (lenderId, borrowerId, mode) => {
+    // The plan lives on the borrow records between these two categories; update all open ones.
+    const targets = get().borrowRecords.filter(r => r.kind === 'borrow' && r.fromCategoryId === lenderId && r.toCategoryId === borrowerId);
+    if (targets.length === 0) {
+      // Older borrows have no record yet: create one carrying the plan.
+      const rec: BorrowRecord = { id: newId('plan'), fromCategoryId: lenderId, toCategoryId: borrowerId, amount: 0n, kind: 'borrow', mode, createdAt: new Date().toISOString(), source: 'plan-change' };
+      set(state => ({ borrowRecords: [...state.borrowRecords, rec] }));
+      await persistGeneric('category_borrows', rec as unknown as GenericRecord, 'insert');
+      return;
+    }
+    for (const t of targets) {
+      const updated = { ...t, mode };
+      set(state => ({ borrowRecords: state.borrowRecords.map(r => (r.id === t.id ? updated : r)) }));
+      await persistGeneric('category_borrows', updated as unknown as GenericRecord, 'update');
+    }
+  },
+
+  runAutoRepayments: async (modes, available) => {
+    const state = get();
+    const borrows = openBorrows(state.ledger, state.borrowRecords);
+    const steps = planRepayments(borrows, modes, available);
+    for (const s of steps) {
+      await get().repayBorrow(s.lenderId, s.borrowerId, s.amount, modes.includes('auto') ? 'auto' : 'flexible');
+    }
+    return steps.length;
+  },
+
+  recordRecovery: async (event) => {
+    const rec: RecoveryEvent = { ...event, id: newId('rcv'), createdAt: new Date().toISOString() };
+    set(state => ({ recoveryEvents: [...state.recoveryEvents, rec] }));
+    await persistGeneric('recovery_events', rec as unknown as GenericRecord, 'insert');
+    track('recovery_used', { resolution: event.resolution, mode: event.mode ?? 'none' });
   },
 
   initAuth: () => {
@@ -443,21 +833,36 @@ export const useAppStore = create<AppState>((set, get) => ({
       return;
     }
 
+    const enterSignedIn = async (nextSession: UserSession) => {
+      set({ session: nextSession });
+      const key = getUserKey(nextSession);
+      try {
+        const moved = await upgradeGuestData(key);
+        if (moved > 0) track('guest_converted', { rows: moved });
+      } catch (err) {
+        console.warn('Guest upgrade failed; guest data stays on this device', err);
+      }
+      syncAuthCookie(true);
+      await get().initializeStore(key);
+    };
+
     if (!authSubscriptionInitialized) {
       authSubscriptionInitialized = true;
       authService.onAuthStateChange((event, sbSession) => {
         if (sbSession?.user && (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED')) {
           const nextSession = mapSupabaseSession(sbSession);
           const prevSession = get().session;
+          syncAuthCookie(true);
           if (!prevSession || prevSession.isGuest || prevSession.id !== nextSession.id || prevSession.email !== nextSession.email || prevSession.name !== nextSession.name) {
-            set({ session: nextSession });
-            get().initializeStore(getUserKey(nextSession));
+            if (event === 'SIGNED_IN') track('signed_in', {});
+            void enterSignedIn(nextSession);
           }
         } else if (event === 'SIGNED_OUT') {
           const prevSession = get().session;
           if (activeSyncWorker) {
             activeSyncWorker.stop();
           }
+          syncAuthCookie(false);
           if (!prevSession || !prevSession.isGuest) {
             set({ session: DEFAULT_GUEST_SESSION, syncStatus: 'offline' });
             get().initializeStore(getUserKey(DEFAULT_GUEST_SESSION));
@@ -468,10 +873,9 @@ export const useAppStore = create<AppState>((set, get) => ({
 
     supabase.auth.getSession().then(({ data: { session: sbSession } }) => {
       if (sbSession?.user) {
-        const nextSession = mapSupabaseSession(sbSession);
-        set({ session: nextSession });
-        get().initializeStore(getUserKey(nextSession));
+        void enterSignedIn(mapSupabaseSession(sbSession));
       } else {
+        syncAuthCookie(false);
         const currentUser = DEFAULT_GUEST_SESSION;
         set({ session: currentUser });
         get().initializeStore(getUserKey(currentUser));
@@ -561,7 +965,11 @@ export const useAppStore = create<AppState>((set, get) => ({
         ledger: [],
         goals: [],
         incomeSources: [],
-        scheduledSpends: []
+        scheduledSpends: [],
+        borrowRecords: [],
+        borrowRepayments: [],
+        recoveryEvents: [],
+        settings: {}
       });
 
       // 5. Force a hard reload to clean route
@@ -585,7 +993,11 @@ export const useAppStore = create<AppState>((set, get) => ({
       ledger: [],
       goals: [],
       incomeSources: [],
-      scheduledSpends: []
+      scheduledSpends: [],
+      borrowRecords: [],
+      borrowRepayments: [],
+      recoveryEvents: [],
+      settings: {}
     });
   },
 
@@ -603,19 +1015,34 @@ export const useAppStore = create<AppState>((set, get) => ({
     const categories = await scopedRepo.getCategories();
     const ledger = await scopedRepo.getLedger();
     const goals = await scopedRepo.getGoals();
+    const [incomeSources, scheduledSpends, categoryBorrows, borrowRepayments, recoveryEvents, userSettings] = await Promise.all([
+      scopedRepo.getRecords('income_sources'),
+      scopedRepo.getRecords('scheduled_spends'),
+      scopedRepo.getRecords('category_borrows'),
+      scopedRepo.getRecords('borrow_repayments'),
+      scopedRepo.getRecords('recovery_events'),
+      scopedRepo.getRecords('user_settings')
+    ]);
 
     const payload = {
       app: 'Richingness',
-      version: '1.0.0',
+      version: '2.0.0',
       exportedAt: new Date().toISOString(),
       userKey,
       data: {
         accounts,
         categories,
         ledger,
-        goals
+        goals,
+        incomeSources,
+        scheduledSpends,
+        categoryBorrows,
+        borrowRepayments,
+        recoveryEvents,
+        userSettings
       }
     };
+    track('data_exported', {});
 
     return JSON.stringify(payload, (_key, value) => {
       if (typeof value === 'bigint') {
@@ -704,6 +1131,34 @@ export const useAppStore = create<AppState>((set, get) => ({
         }
       }
 
+      const genericSets: Array<[GenericTable, unknown]> = [
+        ['income_sources', data.incomeSources],
+        ['scheduled_spends', data.scheduledSpends],
+        ['category_borrows', data.categoryBorrows],
+        ['borrow_repayments', data.borrowRepayments],
+        ['recovery_events', data.recoveryEvents],
+        ['user_settings', data.userSettings]
+      ];
+      const bigintFields = ['amount', 'deficit'];
+      for (const [table, rows] of genericSets) {
+        if (!Array.isArray(rows)) continue;
+        for (const r of rows as Record<string, unknown>[]) {
+          if (!r || typeof r.id !== 'string') continue;
+          const rec: GenericRecord = { ...(r as GenericRecord) };
+          for (const f of bigintFields) {
+            if (rec[f] !== undefined && rec[f] !== null) {
+              // v1 backups stored rupees for income/bills; v2 stores paise strings.
+              rec[f] = parsed.version === '2.0.0' ? BigInt(String(rec[f])) : rupeesToPaise(rec[f] as number);
+            }
+          }
+          await scopedRepo.saveRecord(table, rec);
+          count++;
+        }
+      }
+
+      // Imported rows are uploaded on the next sync (full snapshot, idempotent upserts).
+      await scopedRepo.saveMetadata('needsFullSnapshot', '1');
+
       // Re-load the store tables
       await get().initializeStore(userKey);
       return { success: true, count };
@@ -720,7 +1175,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       activeSyncWorker.stop();
     }
     await authService.signOut().catch(() => {});
-    set({ session: DEFAULT_GUEST_SESSION, syncStatus: 'offline' });
+    syncAuthCookie(false);
+    set({ session: DEFAULT_GUEST_SESSION, syncStatus: 'offline', syncError: null });
     await get().initializeStore('richingness_guest_user');
   },
 
@@ -761,7 +1217,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const scopedRepo = globalRepository.forUser(getUserKey(session));
 
     const newAcct: Account = {
-      id: `acc-${Date.now()}`,
+      id: newId('acc'),
       name,
       type,
       currency
@@ -820,7 +1276,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const session = get().session;
     if (!globalRepository || !session) return;
     const scopedRepo = globalRepository.forUser(getUserKey(session));
-    const id = `op-${Date.now()}`;
+    const id = newId('op');
     const date = new Date();
 
     if (type === 'TRANSFER_OUT' && toAccountId) {
@@ -974,6 +1430,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (existing) {
         const updated = { ...existing, budgetAmount };
         await rawRepo.saveCategory(updated);
+        if (activeSyncEngine) await activeSyncEngine.enqueueOperation('categories', 'update', { ...updated } as unknown as Record<string, unknown>);
       } else {
         const newCat: BudgetCategory = {
           id: `cat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -987,6 +1444,7 @@ export const useAppStore = create<AppState>((set, get) => ({
           sortOrder: dedupedCats.length + 1
         };
         await rawRepo.saveCategory(newCat);
+        if (activeSyncEngine) await activeSyncEngine.enqueueOperation('categories', 'insert', { ...newCat } as unknown as Record<string, unknown>);
       }
     }
 
@@ -1055,143 +1513,85 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  addIncomeSource: (source) => {
-    const newSource: IncomeSource = {
-      ...source,
-      id: `inc-${Date.now()}`
-    };
-    const updated = [...get().incomeSources, newSource];
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem(STORAGE_INCOME_KEY, JSON.stringify(updated));
-      } catch {
-        // ignore
-      }
-    }
-    set({ incomeSources: updated });
+  addIncomeSource: async (source) => {
+    const newSource: IncomeSource = { ...source, id: newId('inc') };
+    set(state => ({ incomeSources: [...state.incomeSources, newSource] }));
+    await persistGeneric('income_sources', newSource as unknown as GenericRecord, 'insert');
   },
 
-  deleteIncomeSource: (id) => {
-    const updated = get().incomeSources.filter(s => s.id !== id);
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem(STORAGE_INCOME_KEY, JSON.stringify(updated));
-      } catch {
-        // ignore
-      }
-    }
-    set({ incomeSources: updated });
+  deleteIncomeSource: async (id) => {
+    const target = get().incomeSources.find(s => s.id === id);
+    set(state => ({ incomeSources: state.incomeSources.filter(s => s.id !== id) }));
+    if (target) await persistGeneric('income_sources', target as unknown as GenericRecord, 'delete');
   },
 
-  updateIncomeSource: (id, updates) => {
-    const updated = get().incomeSources.map(s => s.id === id ? { ...s, ...updates } : s);
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem(STORAGE_INCOME_KEY, JSON.stringify(updated));
-      } catch {
-        // ignore
-      }
-    }
-    set({ incomeSources: updated });
+  updateIncomeSource: async (id, updates) => {
+    const target = get().incomeSources.find(s => s.id === id);
+    if (!target) return;
+    const updated = { ...target, ...updates };
+    set(state => ({ incomeSources: state.incomeSources.map(s => (s.id === id ? updated : s)) }));
+    await persistGeneric('income_sources', updated as unknown as GenericRecord, 'update');
   },
 
-  addScheduledSpend: (spend) => {
-    const newSpend: ScheduledSpend = {
-      ...spend,
-      id: `spend-${Date.now()}`,
-      status: 'ACTIVE'
-    };
-    const updated = [...get().scheduledSpends, newSpend];
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem(STORAGE_SPENDS_KEY, JSON.stringify(updated));
-      } catch {
-        // ignore
-      }
-    }
-    set({ scheduledSpends: updated });
+  addScheduledSpend: async (spend) => {
+    const newSpend: ScheduledSpend = { kind: 'BILL', ...spend, id: newId('spend'), status: 'ACTIVE', startDate: spend.startDate ?? new Date().toISOString() };
+    set(state => ({ scheduledSpends: [...state.scheduledSpends, newSpend] }));
+    await persistGeneric('scheduled_spends', newSpend as unknown as GenericRecord, 'insert');
   },
 
-  deleteScheduledSpend: (id) => {
-    const updated = get().scheduledSpends.filter(s => s.id !== id);
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem(STORAGE_SPENDS_KEY, JSON.stringify(updated));
-      } catch {
-        // ignore
-      }
-    }
-    set({ scheduledSpends: updated });
+  deleteScheduledSpend: async (id) => {
+    const target = get().scheduledSpends.find(s => s.id === id);
+    set(state => ({ scheduledSpends: state.scheduledSpends.filter(s => s.id !== id) }));
+    if (target) await persistGeneric('scheduled_spends', target as unknown as GenericRecord, 'delete');
   },
 
-  updateScheduledSpend: (id, updates) => {
-    const updated = get().scheduledSpends.map(s => s.id === id ? { ...s, ...updates } : s);
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem(STORAGE_SPENDS_KEY, JSON.stringify(updated));
-      } catch {
-        // ignore
-      }
-    }
-    set({ scheduledSpends: updated });
+  updateScheduledSpend: async (id, updates) => {
+    const target = get().scheduledSpends.find(s => s.id === id);
+    if (!target) return;
+    const updated = { ...target, ...updates };
+    set(state => ({ scheduledSpends: state.scheduledSpends.map(s => (s.id === id ? updated : s)) }));
+    await persistGeneric('scheduled_spends', updated as unknown as GenericRecord, 'update');
   },
 
   payScheduledSpendEarly: async (id) => {
-    const spends = get().scheduledSpends;
-    const target = spends.find(s => s.id === id);
+    const target = get().scheduledSpends.find(s => s.id === id);
     if (!target) return;
 
     const accounts = get().accounts;
-    const targetAccountId = target.accountId || (accounts[0] ? accounts[0].id : '');
+    const targetAccountId = target.accountId && accounts.some(a => a.id === target.accountId)
+      ? target.accountId
+      : (accounts[0] ? accounts[0].id : '');
     if (!targetAccountId) return;
-
-    const amountPaise = BigInt(Math.round(target.amount * 100));
 
     await get().addTransaction(
       targetAccountId,
       'EXPENSE',
-      amountPaise,
+      target.amount,
       'INR',
       target.categoryId || '',
       target.name,
       null,
-      'EMI / Scheduled Bill (Paid Early)'
+      target.kind === 'EMI' ? 'EMI (paid early)' : 'Bill (paid early)'
     );
 
-    const updated = spends.map(s => {
-      if (s.id === id) {
-        return {
-          ...s,
-          status: 'PAID_EARLY' as const,
-          lastPaidDate: new Date().toISOString()
-        };
-      }
-      return s;
+    await get().updateScheduledSpend(id, {
+      status: target.frequency === 'ONE_TIME' ? 'PAID' : 'PAID_EARLY',
+      lastPaidDate: new Date().toISOString()
     });
-
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem(STORAGE_SPENDS_KEY, JSON.stringify(updated));
-      } catch {
-        // ignore
-      }
-    }
-    set({ scheduledSpends: updated });
+    track('bill_paid_early', { kind: target.kind ?? 'BILL' });
   },
 
   depositFromIncomeSource: async (sourceId, customAmount) => {
-    const sources = get().incomeSources;
-    const src = sources.find(s => s.id === sourceId);
+    const src = get().incomeSources.find(s => s.id === sourceId);
     if (!src) return;
 
     const accounts = get().accounts;
-    const targetAccountId = (src.targetAccountId && src.targetAccountId !== 'GLOBAL')
+    const targetAccountId = (src.targetAccountId && src.targetAccountId !== 'GLOBAL' && accounts.some(a => a.id === src.targetAccountId))
       ? src.targetAccountId
       : (accounts[0] ? accounts[0].id : '');
     if (!targetAccountId) return;
 
-    const finalAmount = customAmount !== undefined && customAmount > 0 ? customAmount : src.amount;
-    const amountPaise = BigInt(Math.round(finalAmount * 100));
+    const amountPaise = customAmount !== undefined && customAmount > 0n ? customAmount : src.amount;
 
     await get().addTransaction(
       targetAccountId,
@@ -1204,56 +1604,47 @@ export const useAppStore = create<AppState>((set, get) => ({
       src.allocationMode === 'DIRECT_CATEGORY' ? 'Direct Category Deposit' : 'Dynamic Category Spread'
     );
 
-    const updated = sources.map(s => {
-      if (s.id === sourceId) {
-        return { ...s, lastProcessedDate: new Date().toISOString() };
-      }
-      return s;
-    });
-
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem(STORAGE_INCOME_KEY, JSON.stringify(updated));
-      } catch {
-        // ignore
-      }
-    }
-    set({ incomeSources: updated });
+    await get().updateIncomeSource(sourceId, { lastProcessedDate: new Date().toISOString() });
+    track('income_deposited', { mode: src.allocationMode });
+    // Automatic repayment plans come back from the paycheck before anything else.
+    await get().runAutoRepayments(['auto'], availableInCategory(get()));
   },
 
-  borrowFromCategory: async (fromCategoryId, toCategoryId, amountPaise, accountId) => {
-    const session = get().session;
-    if (!globalRepository || !session) return;
-    const scopedRepo = globalRepository.forUser(getUserKey(session));
+  borrowFromCategory: async (fromCategoryId, toCategoryId, amountPaise, accountId, options) => {
+    const repo = scopedRepo();
+    if (!repo || amountPaise <= 0n) return;
+    const kind = options?.kind ?? 'borrow';
     // Unique per move: "Repay all" records several moves back to back, often in the same millisecond,
     // and saving reuses the id as the key (a repeated id would overwrite the earlier move).
-    // The debit and credit share the suffix so the Repay sheet can pair them.
-    const timestamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    // The debit and credit share the key so the pair (and its BorrowRecord) can be joined.
+    const key = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const ids = kind === 'move' ? moveOpIds(key) : borrowOpIds(key);
+    const date = new Date();
     const debitOp: LedgerOperation = {
-      id: `op-borrow-debit-${timestamp}`,
+      id: ids.debit,
       accountId,
       type: 'ADJUSTMENT',
       amount: -amountPaise,
       currency: 'INR',
       exchangeRate: 1.0,
-      date: new Date(),
+      date,
       referenceId: fromCategoryId
     };
     const creditOp: LedgerOperation = {
-      id: `op-borrow-credit-${timestamp}`,
+      id: ids.credit,
       accountId,
       type: 'ADJUSTMENT',
       amount: amountPaise,
       currency: 'INR',
       exchangeRate: 1.0,
-      date: new Date(),
+      date,
       referenceId: toCategoryId
     };
-    await scopedRepo.runInTransaction(async (txn) => {
+    await repo.runInTransaction(async (txn) => {
       for (const op of [debitOp, creditOp]) {
         await txn.saveTransaction(op);
         if (activeSyncEngine) {
-          await activeSyncEngine.enqueueOperation('ledger', 'insert', op as unknown as Record<string, unknown>);
+          await activeSyncEngine.enqueueOperation('ledger', 'insert', { ...op } as unknown as Record<string, unknown>);
         }
       }
     });
@@ -1262,42 +1653,51 @@ export const useAppStore = create<AppState>((set, get) => ({
       const newOps = [debitOp, creditOp].filter(op => !existingIds.has(op.id));
       return { ledger: [...state.ledger, ...newOps] };
     });
+
+    const record: BorrowRecord = {
+      id: key,
+      fromCategoryId,
+      toCategoryId,
+      amount: amountPaise,
+      kind,
+      mode: kind === 'borrow' ? (options?.mode ?? 'manual') : undefined,
+      createdAt: date.toISOString(),
+      source: options?.source
+    };
+    set(state => ({ borrowRecords: [...state.borrowRecords, record] }));
+    await persistGeneric('category_borrows', record as unknown as GenericRecord, 'insert');
   },
 
   resetMonthlyExpenses: async () => {
-    const session = get().session;
-    if (!globalRepository || !session) return;
-    const scopedRepo = globalRepository.forUser(getUserKey(session));
-    const currentLedger = get().ledger;
-    // Only this month's spends (and this month's borrowing between categories) — earlier months stay as history.
+    // Append-only: this month's spends (and moves between categories) get compensating entries.
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-    const isThisMonth = (op: LedgerOperation) => new Date(op.date).getTime() >= monthStart;
-    const toRemove = currentLedger.filter(op => (op.type === 'EXPENSE' || op.type === 'ADJUSTMENT') && isThisMonth(op));
-    const removeIds = new Set(toRemove.map(op => op.id));
-    await scopedRepo.runInTransaction(async (txn) => {
-      for (const op of toRemove) {
-        await txn.saveTransaction({ ...op, deletedAt: new Date().toISOString() } as unknown as LedgerOperation);
-      }
-    });
-    set({ ledger: currentLedger.filter(op => !removeIds.has(op.id)) });
+    const ledger = get().ledger;
+    const done = reversedIds(ledger);
+    const targets = ledger.filter(op =>
+      (op.type === 'EXPENSE' || op.type === 'ADJUSTMENT') &&
+      !isReversal(op) &&
+      !done.has(op.id) &&
+      new Date(op.date).getTime() >= monthStart
+    );
+    for (const op of targets) await get().reverseTransaction(op.id);
   },
 
   resetAccountLedger: async () => {
-    const session = get().session;
-    if (!globalRepository || !session) return;
-    const scopedRepo = globalRepository.forUser(getUserKey(session));
-    const currentLedger = get().ledger;
-    await scopedRepo.runInTransaction(async (txn) => {
-      for (const op of currentLedger) {
-        await txn.saveTransaction({ ...op, deletedAt: new Date().toISOString() } as unknown as LedgerOperation);
+    // Append-only: every live entry gets a compensating entry, so all balances return to zero.
+    const ledger = get().ledger;
+    const done = reversedIds(ledger);
+    const handledTransfers = new Set<string>();
+    for (const op of ledger) {
+      if (isReversal(op) || done.has(op.id)) continue;
+      if ((op.type === 'TRANSFER_OUT' || op.type === 'TRANSFER_IN') && op.referenceId) {
+        if (handledTransfers.has(op.referenceId)) continue;
+        handledTransfers.add(op.referenceId);
       }
-    });
-    set({ ledger: [] });
-    // Money parked in Default Category was tracked here too; clear it with the ledger.
-    if (typeof window !== 'undefined') {
-      try { localStorage.removeItem('richingness_unallocated_by_account_v1'); } catch { /* ignore */ }
+      await get().reverseTransaction(op.id);
     }
+    // Money parked in Default Category was tracked per account; clear it with the ledger.
+    await get().setSetting(SETTING_UNALLOCATED, {});
   },
 
   resetAllData: async () => {
@@ -1377,3 +1777,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     return generateBudgetHealthSummary(totalBudgeted, totalSpent);
   }
 }));
+
+// Dev-only handle for debugging and browser-driven checks. Not present in production builds.
+if (typeof window !== 'undefined' && process.env.NODE_ENV !== 'production') {
+  (window as unknown as { __rch?: typeof useAppStore }).__rch = useAppStore;
+}

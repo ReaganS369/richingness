@@ -8,8 +8,27 @@ import {
   SavingGoal, 
   Device, 
   UserPreferences, 
-  AuditLog 
+  AuditLog,
+  GENERIC_TABLES,
+  GenericTable,
+  GenericRecord
 } from '@repo/database';
+
+/** Fields stored as TEXT on the server that hold bigint paise locally. */
+const GENERIC_BIGINT_FIELDS: Record<GenericTable, string[]> = {
+  income_sources: ['amount'],
+  scheduled_spends: ['amount'],
+  category_borrows: ['amount'],
+  borrow_repayments: ['amount'],
+  recovery_events: ['deficit', 'amount'],
+  user_settings: []
+};
+
+const camelToSnake = (k: string) => k.replace(/[A-Z]/g, m => '_' + m.toLowerCase());
+const snakeToCamel = (k: string) => k.replace(/_([a-z])/g, (_m, c: string) => c.toUpperCase());
+
+/** Local-only or sync bookkeeping keys that are not copied as data columns. */
+const SYNC_FIELDS = new Set(['hlcTimestamp', 'updatedAt', 'deletedAt', 'userId', 'pk']);
 
 export class SupabaseSyncAdapter implements ISyncAdapter {
   private supabase: SupabaseClient | null = null;
@@ -41,7 +60,8 @@ export class SupabaseSyncAdapter implements ISyncAdapter {
         'saving_goals',
         'devices',
         'user_preferences',
-        'audit_logs'
+        'audit_logs',
+        ...GENERIC_TABLES
       ];
       
       const missingTables: string[] = [];
@@ -50,7 +70,7 @@ export class SupabaseSyncAdapter implements ISyncAdapter {
         const { error } = await this.supabase
           .schema('richingness')
           .from(table)
-          .select('id')
+          .select(table === 'devices' ? 'device_id' : table === 'user_preferences' ? 'user_id' : 'id')
           .limit(1);
           
         if (error) {
@@ -96,24 +116,52 @@ export class SupabaseSyncAdapter implements ISyncAdapter {
     }
 
     const successIds: string[] = [];
+    const { data: sessionData } = await this.supabase.auth.getSession();
+    const userId = sessionData.session?.user?.id;
+    if (!userId) {
+      throw new Error('Not signed in');
+    }
 
-    for (const op of operations) {
+    // Parents before children so foreign keys resolve (accounts → categories → ledger/goals → rest).
+    const rank: Record<string, number> = { accounts: 0, categories: 1, ledger: 2, goals: 2 };
+    const ordered = [...operations].sort((a, b) => (rank[a.table] ?? 3) - (rank[b.table] ?? 3));
+
+    for (const op of ordered) {
       try {
         const remoteTable = this.getRemoteTableName(op.table);
-        const mappedPayload = this.toRemotePayload(op.table, op.payload);
+        const mappedPayload: Record<string, any> = { ...this.toRemotePayload(op.table, op.payload), user_id: userId };
 
-        const { error } = await this.supabase
-          .schema('richingness')
-          .from(remoteTable)
-          .upsert(mappedPayload);
+        let error: { message: string } | null = null;
+        if (op.operationType === 'delete' && !this.isFullRecord(op.table, op.payload)) {
+          // Soft delete: only the sync columns change.
+          const keyCol = op.table === 'devices' ? 'device_id' : 'id';
+          const keyVal = (op.payload as Record<string, unknown>)[op.table === 'devices' ? 'deviceId' : 'id'] as string;
+          const res = await this.supabase
+            .schema('richingness')
+            .from(remoteTable)
+            .update({
+              deleted_at: mappedPayload.deleted_at ?? new Date().toISOString(),
+              hlc_timestamp: mappedPayload.hlc_timestamp,
+              updated_at: mappedPayload.updated_at
+            })
+            .eq('user_id', userId)
+            .eq(keyCol, keyVal);
+          error = res.error;
+        } else {
+          const res = await this.supabase
+            .schema('richingness')
+            .from(remoteTable)
+            .upsert(mappedPayload, { onConflict: this.conflictTarget(op.table) });
+          error = res.error;
+        }
 
         if (error) {
-          console.error(`Failed to push outbox operation ${op.id} to table ${remoteTable}:`, error);
+          console.warn(`Failed to push outbox operation ${op.id} to table ${remoteTable}:`, error.message);
         } else {
           successIds.push(op.id);
         }
       } catch (err) {
-        console.error(`Error processing sync outbox operations:`, err);
+        console.warn(`Error processing sync outbox operation ${op.id}:`, err);
       }
     }
 
@@ -143,9 +191,15 @@ export class SupabaseSyncAdapter implements ISyncAdapter {
       const goals = await this.pullTable('saving_goals', lastSyncedAt, this.toLocalGoal.bind(this));
       const devices = await this.pullTable('devices', lastSyncedAt, this.toLocalDevice.bind(this));
       const userPreferences = await this.pullTable('user_preferences', lastSyncedAt, this.toLocalPreferences.bind(this));
-      const auditLogs = await this.pullTable('audit_logs', lastSyncedAt, this.toLocalAuditLog.bind(this));
+      // Audit logs are server-side history (admin console); clients don't pull them.
+      const auditLogs: SyncPullResponse['auditLogs'] = [];
+      const generic: Partial<Record<GenericTable, GenericRecord[]>> = {};
+      for (const table of GENERIC_TABLES) {
+        generic[table] = await this.pullTable(table, lastSyncedAt, row => this.toLocalGeneric(table, row));
+      }
 
       return {
+        generic,
         accounts,
         categories,
         ledger,
@@ -155,8 +209,8 @@ export class SupabaseSyncAdapter implements ISyncAdapter {
         auditLogs
       };
     } catch (err) {
-      console.error('Error pulling Supabase database schema updates:', err);
-      return emptyResponse;
+      console.warn('Error pulling Supabase changes:', err);
+      throw err;
     }
   }
 
@@ -171,6 +225,8 @@ export class SupabaseSyncAdapter implements ISyncAdapter {
     if (lastSyncedAt) {
       query = query.gt('updated_at', lastSyncedAt.toISOString());
     }
+    query = query.order('updated_at', { ascending: true }).limit(5000);
+    query = query.order('updated_at', { ascending: true }).limit(5000);
 
     const { data, error } = await query;
     if (error) {
@@ -190,8 +246,49 @@ export class SupabaseSyncAdapter implements ISyncAdapter {
       case 'devices': return 'devices';
       case 'user_preferences': return 'user_preferences';
       case 'audit_log': return 'audit_logs';
-      default: throw new Error(`Unknown local table mapping: ${localTable}`);
+      default:
+        if ((GENERIC_TABLES as readonly string[]).includes(localTable)) return localTable;
+        throw new Error(`Unknown local table mapping: ${localTable}`);
     }
+  }
+
+  private conflictTarget(localTable: string): string {
+    if (localTable === 'devices') return 'user_id,device_id';
+    if (localTable === 'user_preferences') return 'user_id';
+    return 'user_id,id';
+  }
+
+  /** A delete op may carry only the id; then it must not be upserted (NOT NULL columns). */
+  private isFullRecord(table: string, payload: Record<string, unknown>): boolean {
+    if ((GENERIC_TABLES as readonly string[]).includes(table)) {
+      return Object.keys(payload).filter(k => !SYNC_FIELDS.has(k)).length > 2;
+    }
+    const required: Record<string, string> = { accounts: 'name', categories: 'name', ledger: 'accountId', goals: 'name' };
+    const field = required[table];
+    return field ? payload[field] !== undefined : false;
+  }
+
+  private toRemoteGeneric(payload: Record<string, any>): Record<string, any> {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(payload)) {
+      if (SYNC_FIELDS.has(k) || v === undefined) continue;
+      const col = camelToSnake(k);
+      if (typeof v === 'bigint') out[col] = v.toString();
+      else if (v instanceof Date) out[col] = v.toISOString();
+      else out[col] = v;
+    }
+    return out;
+  }
+
+  private toLocalGeneric(table: GenericTable, row: Record<string, any>): GenericRecord {
+    const out: Record<string, any> = {};
+    const bigints = new Set(GENERIC_BIGINT_FIELDS[table]);
+    for (const [col, v] of Object.entries(row)) {
+      if (col === 'user_id') continue;
+      const k = snakeToCamel(col);
+      out[k] = bigints.has(k) && v !== null && v !== undefined ? BigInt(v) : v;
+    }
+    return out as GenericRecord;
   }
 
   // --- Model payload adapters (Local to Supabase Postgres schema) ---
@@ -237,8 +334,9 @@ export class SupabaseSyncAdapter implements ISyncAdapter {
           amount: payload.amount?.toString(),
           currency_code: payload.currency,
           exchange_rate: payload.exchangeRate,
-          date: payload.date,
-          reference_id: payload.referenceId || null
+          date: payload.date instanceof Date ? payload.date.toISOString() : payload.date,
+          reference_id: payload.referenceId || null,
+          note: payload.note ?? null
         };
       case 'goals':
         return {
@@ -254,7 +352,8 @@ export class SupabaseSyncAdapter implements ISyncAdapter {
         };
       case 'devices':
         return {
-          ...base,
+          hlc_timestamp: base.hlc_timestamp,
+          updated_at: base.updated_at,
           device_id: payload.deviceId,
           user_id: payload.userId,
           platform: payload.platform,
@@ -267,7 +366,8 @@ export class SupabaseSyncAdapter implements ISyncAdapter {
         };
       case 'user_preferences':
         return {
-          ...base,
+          hlc_timestamp: base.hlc_timestamp,
+          updated_at: base.updated_at,
           user_id: payload.userId,
           theme: payload.theme,
           language: payload.language,
@@ -278,7 +378,7 @@ export class SupabaseSyncAdapter implements ISyncAdapter {
         };
       case 'audit_log':
         return {
-          ...base,
+          hlc_timestamp: base.hlc_timestamp,
           id: payload.id,
           user_id: payload.userId,
           action: payload.action,
@@ -289,6 +389,9 @@ export class SupabaseSyncAdapter implements ISyncAdapter {
           device_id: payload.deviceId
         };
       default:
+        if ((GENERIC_TABLES as readonly string[]).includes(table)) {
+          return { ...base, ...this.toRemoteGeneric(payload) };
+        }
         return payload;
     }
   }
@@ -337,6 +440,7 @@ export class SupabaseSyncAdapter implements ISyncAdapter {
       exchangeRate: parseFloat(row.exchange_rate || '1.0'),
       date: new Date(row.date),
       referenceId: row.reference_id || undefined,
+      ...(row.note ? { note: row.note } : {}),
       hlcTimestamp: row.hlc_timestamp,
       updatedAt: row.updated_at,
       deletedAt: row.deleted_at

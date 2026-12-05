@@ -5,8 +5,18 @@ import { createPortal } from 'react-dom';
 import {
   useAppStore,
   TabId,
+  TAB_IDS,
   SyncStatusType
 } from './store';
+import { RecurringScreen } from '../components/screens/RecurringScreen';
+import { HistoryScreen } from '../components/screens/HistoryScreen';
+import { BorrowedScreen } from '../components/screens/BorrowedScreen';
+import { AlertStrip, AlertsSetupSheet, HomeAlert } from '../components/Alerts';
+import { SyncPill } from '../components/SyncStatusCard';
+import { SmartRecoverySheet } from '../components/SmartRecoverySheet';
+import { EmptyState } from '../components/ui/ScreenHeader';
+import { AnnouncementBanner } from '../components/AnnouncementBanner';
+import { installErrorMonitoring, track } from './telemetry';
 import {
   formatPaiseToRupees,
   formatRupeesToPaise
@@ -37,18 +47,14 @@ import {
   Settings,
   Home as HomeIcon
 } from 'lucide-react';
-import {
-  CategoryNode,
-  RecoverySource,
-  recommendRecovery
-} from '@repo/module-budget';
+import { CategoryNode } from '@repo/module-budget';
 import { Account, aggregateMonthlyCashFlow } from '@repo/module-finance';
 import { ProfileSection } from '../components/ProfileSection';
 import { ExpandableCategoriesTree } from '../components/ExpandableCategoriesTree';
 import { OnboardingFlow } from '../components/OnboardingFlow';
 import { BrandLogo } from '../components/BrandLogo';
 import { CurrencySelect } from '../components/CurrencySelect';
-import { categoryMoney, isDefaultRef, recoverySources } from '../components/categoryShares';
+import { categoryMoney, isDefaultRef } from '../components/categoryShares';
 import { MonthSelect } from '../components/MonthSelect';
 import { monthKey, monthOptions, monthRange, monthLabel as formatMonthLabel, opTime } from '../components/month';
 
@@ -60,6 +66,8 @@ const NAV_LINKS = [
   { id: 'transactions', label: 'Transactions', icon: History,         group: 'core' },
   { id: 'goals',        label: 'Goals',        icon: Target,          group: 'plan' },
   { id: 'reports',      label: 'Analytics',    icon: BarChart3,       group: 'plan' },
+  { id: 'recurring',    label: 'Bills & recurring', icon: CreditCard,  group: 'plan' },
+  { id: 'borrowed',     label: 'Borrowed',     icon: ArrowRightLeft,  group: 'plan' },
   { id: 'settings',     label: 'Settings',     icon: Settings,        group: 'system' },
 ] as const;
 
@@ -317,12 +325,11 @@ export default function Home() {
 
   const {
     session, activeTab, syncStatus, accounts, goals, ledger, categories,
-    historyAccountFilter, setHistoryAccountFilter,
     initAuth, logout, setActiveTab, openSettingsAllocations, setSettingsSubView,
     addAccount, addCategory, addTransaction, updateAllocation, addGoal,
     borrowFromCategory,
     theme,
-    triggerRecovery, getBalances, getNetWorth, getBudgetTree,
+    getBalances, getNetWorth, getBudgetTree,
     getGoalsProgress, getSpendingSummary, getBudgetHealth, triggerSyncPass
   } = useAppStore();
 
@@ -351,11 +358,34 @@ export default function Home() {
         }
       }
       const tabParam = params.get('tab');
-      if (tabParam && ['dashboard', 'accounts', 'budget', 'transactions', 'goals', 'reports', 'settings'].includes(tabParam)) {
+      if (tabParam && (TAB_IDS as string[]).includes(tabParam)) {
         setActiveTab(tabParam as TabId);
       }
+      installErrorMonitoring();
+      if (localStorage.getItem('richingness_onboarding_completed') !== 'true') track('app_opened_new', {});
+      track('app_opened', {});
     }
   }, []);
+
+  // Keep ?tab= in the address bar so screens can be deep-linked, shared and restored on reload.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    if (activeTab === 'dashboard') url.searchParams.delete('tab');
+    else url.searchParams.set('tab', activeTab);
+    if (url.toString() !== window.location.href) window.history.replaceState(null, '', url.toString());
+  }, [activeTab]);
+
+  // Setup 4 of 4 · Alerts: shown once, right after the guided tour finishes.
+  const [showAlertsSetup, setShowAlertsSetup] = useState(false);
+  const alertPrefsSaved = useAppStore(s => s.settings.alertPrefs !== undefined);
+  const storeReady = useAppStore(s => s.storeReady);
+  useEffect(() => {
+    if (!storeReady || alertPrefsSaved || typeof window === 'undefined') return;
+    if (localStorage.getItem('richingness_onboarding_completed') === 'true' && accounts.length > 0 && !localStorage.getItem('richingness_alerts_setup_seen')) {
+      setShowAlertsSetup(true);
+    }
+  }, [storeReady, alertPrefsSaved, accounts.length]);
 
   // ── Local state ──────────────────────────────────────────────────────────
   const [showAddTxModal,    setShowAddTxModal]    = useState(false);
@@ -560,6 +590,7 @@ export default function Home() {
             >
               <BrandLogo size={22} />
             </button>
+            <div className="ml-auto"><SyncPill onClick={() => { setSettingsSubView('overview'); setActiveTab('settings'); }} /></div>
           </div>
         </header>
 
@@ -568,7 +599,7 @@ export default function Home() {
           <div className="flex items-center gap-3">
             <div>
               <h1 className="font-display font-semibold text-base text-fg leading-none capitalize">
-                {activeTab === 'dashboard' ? 'Overview' : activeTab === 'settings' ? 'Settings' : activeTab}
+                {activeTab === 'dashboard' ? 'Overview' : activeTab === 'settings' ? 'Settings' : activeTab === 'recurring' ? 'Bills & recurring' : activeTab === 'borrowed' ? 'Borrowed & repayments' : activeTab}
               </h1>
               <p className="text-2xs text-sage-dim mt-0.5">{monthLabel}</p>
             </div>
@@ -598,6 +629,7 @@ export default function Home() {
           </div>
 
           <div className="flex items-center gap-2">
+            <SyncPill onClick={() => { setSettingsSubView('overview'); setActiveTab('settings'); }} />
             {activeTab !== 'settings' && (
               <>
                 <button
@@ -640,6 +672,23 @@ export default function Home() {
                 : 'max-w-5xl mx-auto px-5 md:px-6 pt-4 md:pt-6 pb-10 md:pb-12'
             }`}
           >
+
+            <AnnouncementBanner />
+
+            {/* Secondary screens: a way back on mobile, where they have no tab of their own. */}
+            {(activeTab === 'accounts' || activeTab === 'goals' || activeTab === 'reports' || activeTab === 'budget') && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeTab === 'goals' || activeTab === 'budget') setActiveTab('dashboard');
+                  else { setSettingsSubView('overview'); setActiveTab('settings'); }
+                }}
+                className="md:hidden inline-flex items-center gap-1 text-sm text-sage hover:text-fg -ml-1 py-1 mb-2"
+              >
+                <ChevronRight className="w-4 h-4 rotate-180" />
+                {activeTab === 'goals' || activeTab === 'budget' ? 'Home' : 'Settings'}
+              </button>
+            )}
 
             {/* ═══ TAB: DASHBOARD (Exact Figma Node 554-1901 Home 2.0) ═══════════════ */}
             {activeTab === 'dashboard' && (
@@ -759,6 +808,15 @@ export default function Home() {
                   </div>
                 </div>
 
+                {accounts.length === 0 && (
+                  <EmptyState
+                    icon={<Wallet className="w-5 h-5" />}
+                    title="Start with where your money sits"
+                    body="Add a bank account, cash or a wallet. Then give every rupee a purpose."
+                    action={<button type="button" className="btn btn-primary btn-sm" onClick={() => { setAcctName(''); setShowAddAcctModal(true); }}><Plus className="w-4 h-4" /> Add your first account</button>}
+                  />
+                )}
+
                 {/* ── Expandable Categories Hierarchical Tree (Exact Image 5 Design) ── */}
                 <div className="w-full">
                   <ExpandableCategoriesTree
@@ -787,6 +845,20 @@ export default function Home() {
                       setShowAddTxModal(true);
                     }}
                   />
+                </div>
+
+                <div className="sticky bottom-2 z-10">
+                  <AlertStrip onAction={(alert: HomeAlert) => {
+                    if (alert.kind === 'bill') setActiveTab('recurring');
+                    else if (alert.kind === 'repay') setActiveTab('borrowed');
+                    else if (alert.kind === 'over' && alert.categoryId) {
+                      const money = categoryMoney(categories, ledger, liveAccountIds).byId.get(alert.categoryId);
+                      setShowRecoveryModal({ categoryId: alert.categoryId, name: money?.name ?? 'Category', deficit: BigInt(Math.round(Math.max(0, -(money?.available ?? 0)) * 100)) });
+                    } else if (alert.categoryId) {
+                      const name = categories.find(c => c.id === alert.categoryId)?.name ?? '';
+                      setCategorySearch(name);
+                    }
+                  }} />
                 </div>
 
               </div>
@@ -913,126 +985,9 @@ export default function Home() {
             )}
 
             {/* ═══ TAB: HISTORY (Figma "History 2.0", in the new brand) ═══════════════ */}
-            {activeTab === 'transactions' && (() => {
-              // Same month as Home; optional account filter.
-              const monthOps = ledger
-                .filter(op => inViewMonth(op))
-                .filter(op => !historyAccountFilter || op.accountId === historyAccountFilter || op.toAccountId === historyAccountFilter)
-                .filter(op => op.type !== 'ADJUSTMENT')
-                .sort((a, b) => opTime(b.date) - opTime(a.date));
-
-              const sumOf = (type: string) => Number(monthOps.filter(op => op.type === type).reduce((s, op) => s + op.amount, 0n)) / 100;
-              const incomeIn = sumOf('INCOME');
-              const spentIn = sumOf('EXPENSE');
-
-              // Group by day: "Today", "Yesterday", or the date.
-              const dayKey = (d: Date | string | number) => new Date(d).toDateString();
-              const today = new Date().toDateString();
-              const yesterday = new Date(Date.now() - 86400000).toDateString();
-              const groups: Array<{ label: string; ops: typeof monthOps }> = [];
-              for (const op of monthOps) {
-                const k = dayKey(op.date);
-                const label = k === today ? 'Today' : k === yesterday ? 'Yesterday' : new Date(op.date).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
-                const last = groups[groups.length - 1];
-                if (last && last.label === label) last.ops.push(op);
-                else groups.push({ label, ops: [op] });
-              }
-
-              const rupees = (n: number) => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
-
-              return (
-              <div className="space-y-4">
-                <h1 className="text-title font-bold text-fg">History</h1>
-
-                {/* Month picker (shared with Home) + account filter */}
-                <div className="flex items-center gap-2">
-                  <MonthSelect value={viewMonth} options={viewMonthOptions} onChange={setViewMonth} />
-                  {accounts.length > 1 && (
-                    <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none min-w-0">
-                      {[{ id: null as string | null, name: 'All' }, ...accounts.map(a => ({ id: a.id as string | null, name: a.name }))].map(a => (
-                        <button
-                          key={a.id ?? 'all'}
-                          type="button"
-                          onClick={() => setHistoryAccountFilter(a.id)}
-                          className={`h-10 px-3.5 rounded-lg text-label font-medium shrink-0 cursor-pointer transition-colors border ${
-                            historyAccountFilter === a.id
-                              ? 'bg-primary border-primary text-ink'
-                              : 'bg-surface border-line text-sage hover:text-fg'
-                          }`}
-                        >
-                          {a.name}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Balance card for the month */}
-                <div className="rounded-2xl bg-primary text-ink p-4">
-                  <p className="text-label font-medium text-ink/75">Balance · {monthLabel}</p>
-                  <div className="mt-2 grid grid-cols-3 divide-x divide-ink/20">
-                    {[
-                      { label: 'Total', value: rupees(totalBalanceRupees) },
-                      { label: 'Income', value: rupees(incomeIn) },
-                      { label: 'Expense', value: rupees(spentIn) },
-                    ].map((s, i) => (
-                      <div key={s.label} className={i === 0 ? 'pr-3' : 'px-3'}>
-                        <p className="text-xs font-medium text-ink/75">{s.label}</p>
-                        <p className="font-brand text-base font-semibold leading-tight truncate">{s.value}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {groups.length === 0 ? (
-                  <div className="card py-14 px-6 flex flex-col items-center text-center gap-2">
-                    <History aria-hidden="true" className="w-7 h-7 text-sage-dim" />
-                    <p className="text-body font-medium text-fg">Nothing in {monthLabel}</p>
-                    <p className="text-label text-sage">Money you add and spends you log show up here.</p>
-                  </div>
-                ) : (
-                  groups.map(group => (
-                    <section key={group.label} className="space-y-2">
-                      <h2 className="eyebrow px-0.5">{group.label}</h2>
-                      {group.ops.map(op => {
-                        const acct = accounts.find(a => a.id === op.accountId);
-                        const cat = categories.find(c => c.id === op.referenceId);
-                        const isIncome = op.type === 'INCOME';
-                        const isTransfer = op.type === 'TRANSFER_OUT' || op.type === 'TRANSFER_IN';
-                        const isDefault = !!op.referenceId && op.referenceId.toLowerCase().includes('default');
-                        const note = (op as { note?: string | null }).note?.trim();
-                        const title = isTransfer
-                          ? (op.type === 'TRANSFER_OUT' ? 'Moved out' : 'Moved in')
-                          : isIncome
-                            ? 'Money added'
-                            : note || cat?.name || (isDefault ? 'Default Category' : 'Spend');
-                        // Spends paid to someone show the category underneath; money in shows its note.
-                        const sub = [
-                          isTransfer
-                            ? [note && note !== 'Transfer' ? note : null, acct?.name].filter(Boolean).join(' · ')
-                            : isIncome
-                            ? (note || (isDefault ? 'Default Category' : 'Split across categories'))
-                            : note ? (cat?.name || (isDefault ? 'Default Category' : acct?.name)) : acct?.name,
-                          new Date(op.date).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }),
-                        ].filter(Boolean).join(' · ');
-                        return (
-                          <div key={op.id} className="card min-h-[60px] px-4 py-3 flex items-center justify-between gap-3">
-                            <div className="min-w-0">
-                              <p className="text-body font-medium text-fg truncate">{title}</p>
-                              <p className="text-xs text-sage truncate">{sub}</p>
-                            </div>
-                            <p className={`font-brand text-base font-semibold shrink-0 ${isIncome ? 'text-brand' : 'text-fg'}`}>
-                              {isIncome ? '+' : ''}{rupees(Number(op.amount) / 100)}
-                            </p>
-                          </div>
-                        );
-                      })}
-                    </section>
-                  ))
-                )}
-              </div>
-              );
-            })()}
+            {activeTab === 'transactions' && (
+              <HistoryScreen viewMonth={viewMonth} setViewMonth={setViewMonth} monthOptions={viewMonthOptions} />
+            )}
 
             {/* ═══ TAB: GOALS ═══════════════════════════════════════════ */}
             {activeTab === 'goals' && (
@@ -1256,6 +1211,14 @@ export default function Home() {
               </div>
             )}
 
+            {activeTab === 'recurring' && (
+              <RecurringScreen onBack={() => { setSettingsSubView('overview'); setActiveTab('settings'); }} />
+            )}
+
+            {activeTab === 'borrowed' && (
+              <BorrowedScreen onBack={() => { setSettingsSubView('overview'); setActiveTab('settings'); }} />
+            )}
+
             {/* ═══ TAB: PROFILE & SETTINGS (FIGMA DESIGN) ══════════════ */}
             {activeTab === 'settings' && (
               <ProfileSection
@@ -1276,7 +1239,8 @@ export default function Home() {
             { id: 'dashboard', label: 'Home', Icon: HomeIcon, go: () => setActiveTab('dashboard') },
             { id: 'settings', label: 'Settings', Icon: Settings, go: () => { setSettingsSubView('overview'); setActiveTab('settings'); } },
           ] as const;
-          const current = activeTab === 'transactions' || activeTab === 'settings' ? activeTab : 'dashboard';
+          const settingsFamily: TabId[] = ['settings', 'recurring', 'borrowed', 'accounts', 'reports'];
+          const current = activeTab === 'transactions' ? 'transactions' : settingsFamily.includes(activeTab) ? 'settings' : 'dashboard';
 
           return (
             <nav
@@ -1787,58 +1751,22 @@ export default function Home() {
 
       {/* Smart Recovery */}
       {showRecoveryModal && (
-        <Modal
-          title="Smart Recovery"
+        <SmartRecoverySheet
+          categoryId={showRecoveryModal.categoryId}
+          name={showRecoveryModal.name}
+          deficit={showRecoveryModal.deficit}
           onClose={() => setShowRecoveryModal(null)}
-          icon={<AlertTriangle className="w-4 h-4 text-danger" />}
-        >
-          <div className="space-y-4">
-            <div className="flex items-start gap-3 bg-danger/10 border border-danger/30 rounded-lg px-4 py-3">
-              <AlertTriangle className="w-4 h-4 text-danger mt-0.5 shrink-0" />
-              <p className="text-sm text-sage">
-                <span className="text-fg font-semibold">{showRecoveryModal.name}</span> is overspent by{' '}
-                <span className="text-danger font-bold num-display">₹{formatPaiseToRupees(showRecoveryModal.deficit)}</span>
-              </p>
-            </div>
+        />
+      )}
 
-            <div className="space-y-3">
-              <p className="eyebrow">Suggested moves</p>
-              {(() => {
-                // Same balances as the Home cards (budgetAmount is a share, not money).
-                const sources: RecoverySource[] = recoverySources(
-                  categories, ledger, new Set(accounts.map(a => a.id)), showRecoveryModal.categoryId
-                );
-                const moves = recommendRecovery(showRecoveryModal.categoryId, showRecoveryModal.deficit, sources);
-                if (moves.length === 0) return <p className="text-sm text-sage-dim">No surplus found to borrow from.</p>;
-                return (
-                  <div className="space-y-2">
-                    {moves.map((move, idx) => (
-                      <div key={idx} className="flex items-center justify-between gap-3 bg-canvas border border-line rounded-lg min-h-12 px-4 text-sm">
-                        <span className="text-sage">Borrow from <span className="text-fg font-semibold">{move.fromCategoryName}</span></span>
-                        <span className="text-brand font-semibold num-display">₹{formatPaiseToRupees(move.amount)}</span>
-                      </div>
-                    ))}
-                    <div className="flex items-center justify-between pt-2 border-t border-line text-sm font-semibold">
-                      <span className="text-sage">Total Recovery</span>
-                      <span className="text-brand num-display">₹{formatPaiseToRupees(moves.reduce((s, m) => s + m.amount, 0n))}</span>
-                    </div>
-
-                    <div className="flex gap-3 pt-3">
-                      <SecondaryBtn type="button" onClick={() => setShowRecoveryModal(null)}>Not now</SecondaryBtn>
-                      <button
-                        type="button"
-                        onClick={() => { triggerRecovery(showRecoveryModal.categoryId, showRecoveryModal.deficit); setShowRecoveryModal(null); }}
-                        className="btn btn-primary flex-1"
-                      >
-                        Apply
-                      </button>
-                    </div>
-                  </div>
-                );
-              })()}
-            </div>
-          </div>
-        </Modal>
+      {showAlertsSetup && (
+        <AlertsSetupSheet
+          onDone={() => {
+            try { localStorage.setItem('richingness_alerts_setup_seen', '1'); } catch { /* ignore */ }
+            track('tour_step_completed', { step: 5, name: 'alerts' });
+            setShowAlertsSetup(false);
+          }}
+        />
       )}
 
       {/* Real Interactive Onboarding Guide */}
