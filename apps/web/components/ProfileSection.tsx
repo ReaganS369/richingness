@@ -330,6 +330,8 @@ export function ProfileSection({ onAddCategory }: { onAddCategory?: () => void }
   const addScheduledSpend = useAppStore(state => state.addScheduledSpend);
   const deleteScheduledSpend = useAppStore(state => state.deleteScheduledSpend);
   const payScheduledSpendEarly = useAppStore(state => state.payScheduledSpendEarly);
+  // Busy guard: a double tap on Pay Early must not pay twice.
+  const [payingSpendId, setPayingSpendId] = useState<string | null>(null);
   const depositFromIncomeSource = useAppStore(state => state.depositFromIncomeSource);
   const resetMonthlyExpenses = useAppStore(state => state.resetMonthlyExpenses);
   const resetAccountLedger = useAppStore(state => state.resetAccountLedger);
@@ -1494,8 +1496,18 @@ export function ProfileSection({ onAddCategory }: { onAddCategory?: () => void }
                                     <div className="flex items-center gap-1.5 shrink-0">
                                       <button
                                         type="button"
-                                        onClick={() => payScheduledSpendEarly(spend.id)}
-                                        className="py-1 px-2 rounded-lg bg-accent hover:bg-accent text-ink font-bold text-2xs transition-all cursor-pointer flex items-center gap-1"
+                                        disabled={payingSpendId === spend.id}
+                                        onClick={async () => {
+                                          if (payingSpendId) return;
+                                          setPayingSpendId(spend.id);
+                                          try {
+                                            const paid = await payScheduledSpendEarly(spend.id);
+                                            if (!paid) showToast(`"${spend.name}" is already paid this cycle`);
+                                          } finally {
+                                            setPayingSpendId(null);
+                                          }
+                                        }}
+                                        className="py-1 px-2 rounded-lg bg-accent hover:bg-accent text-ink font-bold text-2xs transition-all cursor-pointer flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
                                         title="Pay now ahead of schedule"
                                       >
                                         <Zap className="w-3 h-3" />

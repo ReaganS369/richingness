@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { HandCoins, ArrowLeftRight } from 'lucide-react';
-import { openBorrows, borrowHistory, nextDueDate, OpenBorrow, RepaymentMode } from '@repo/module-budget';
+import { openBorrows, borrowHistory, nextPayday as paydayOf, OpenBorrow, RepaymentMode } from '@repo/module-budget';
 import { formatINR, paiseToInput } from '@repo/shared';
 import { useAppStore, rupeesToPaise } from '../../app/store';
 import { ScreenHeader, EmptyState, LoadingRows } from '../ui/ScreenHeader';
@@ -36,7 +36,7 @@ export function BorrowedScreen({ onBack }: { onBack: () => void }) {
   const nextPayday = useMemo(() => {
     const dates = incomeSources
       .filter(s => s.isActive && s.frequency !== 'ONE_TIME')
-      .map(s => nextDueDate({ frequency: s.frequency, dueDay: s.dayOfMonth ?? 1 }))
+      .map(s => paydayOf(s))
       .filter((d): d is Date => !!d)
       .sort((a, b) => a.getTime() - b.getTime());
     return dates[0] ?? null;

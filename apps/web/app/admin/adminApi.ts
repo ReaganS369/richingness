@@ -22,7 +22,7 @@ export interface AdminOverview {
 
 export interface AdminUserRow {
   user_id: string;
-  email: string;
+  email: string | null;
   display_name: string | null;
   role: 'user' | 'admin' | 'support';
   status: 'active' | 'suspended';
@@ -34,7 +34,7 @@ export interface AdminUserRow {
 
 export interface AdminUserDetail {
   user_id: string;
-  email: string;
+  email: string | null;
   created_at: string;
   last_sign_in_at: string | null;
   email_confirmed: boolean;
@@ -84,7 +84,7 @@ export function friendlyError(message: string): string {
     return 'The cloud database is not set up yet: apply the migrations and add richingness to Exposed schemas (docs/HANDOFF.md §1).';
   }
   if (/could not find the function|does not exist/i.test(message)) {
-    return 'This needs the latest database migration (supabase/migrations/20261205000200_admin_console.sql).';
+    return 'This needs the latest database migrations (supabase/migrations/20261205000200_admin_console.sql and 20261206000100_audit_fixes.sql).';
   }
   if (/role required|permission denied|42501/i.test(message)) {
     return 'Your account does not have permission for this. Ask an admin to change your role.';
@@ -108,8 +108,9 @@ export const adminApi = {
   setRole: (userId: string, role: 'user' | 'admin' | 'support') => rpc<void>('admin_set_user_role', { p_user: userId, p_role: role }),
   forceSignOut: (userId: string) => rpc<number>('admin_force_sign_out', { p_user: userId }),
   exportUser: (userId: string) => rpc<Record<string, unknown>>('admin_export_user', { p_user: userId }),
-  deleteUser: (userId: string, confirmEmail: string, reason?: string) =>
-    rpc<void>('admin_delete_user', { p_user: userId, p_confirm_email: confirmEmail, p_reason: reason ?? null }),
+  /** `confirm` is the user's email, phone number or user id (phone-only accounts have no email). */
+  deleteUser: (userId: string, confirm: string, reason?: string) =>
+    rpc<void>('admin_delete_user', { p_user: userId, p_confirm_email: confirm, p_reason: reason ?? null }),
   userLedger: (userId: string) => rpc<Array<Record<string, unknown>>>('admin_user_ledger', { p_user: userId, p_limit: 100 }),
   supportLookup: (email: string) => rpc<AdminUserDetail | null>('admin_support_lookup', { p_email: email }),
   setConfig: (key: string, value: unknown, description?: string) =>

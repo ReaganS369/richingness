@@ -72,32 +72,56 @@ export function categoryMoney<C extends { id: string; name: string; parentId?: s
     countsForMoney(op, liveAccountIds) &&
     (upTo === Infinity || new Date(op.date ?? 0).getTime() < upTo)
   );
-  const sum = (list: MoneyOp[]) => Number(list.reduce((s, op) => s + op.amount, 0n)) / 100;
+  // All money math in paise (bigint); the rupee numbers are derived from it for display.
+  const sumPaise = (list: MoneyOp[]) => list.reduce((s, op) => s + op.amount, 0n);
+  const rupees = (p: bigint) => Number(p) / 100;
 
   // Income aimed at one specific category goes only to that category; everything else (not Default) is split.
   const categoryIds = new Set(categories.map(c => c.id));
   const isDirect = (op: MoneyOp) => !!op.referenceId && categoryIds.has(op.referenceId) && !isDefaultRef(op.referenceId);
-  const pool = sum(ops.filter(op => op.type === 'INCOME' && !isDefaultRef(op.referenceId) && !isDirect(op)));
+  const poolPaise = sumPaise(ops.filter(op => op.type === 'INCOME' && !isDefaultRef(op.referenceId) && !isDirect(op)));
   const shares = categoryShares(categories);
 
-  const byId = new Map<string, { name: string; allocated: number; spent: number; borrowed: number; available: number }>();
+  const byId = new Map<string, {
+    name: string; allocated: number; spent: number; borrowed: number; available: number;
+    allocatedPaise: bigint; spentPaise: bigint; borrowedPaise: bigint; availablePaise: bigint;
+  }>();
   for (const c of categories) {
     if (isDefaultCategory(c) || !isBaseCategory(c)) continue;
-    const borrowed = sum(ops.filter(op => op.type === 'ADJUSTMENT' && op.referenceId === c.id));
-    const direct = sum(ops.filter(op => op.type === 'INCOME' && op.referenceId === c.id));
-    const allocated = Math.round(pool * (shares.get(c.id) ?? 0)) / 100 + direct + borrowed;
-    const spent = sum(ops.filter(op => op.type === 'EXPENSE' && op.referenceId === c.id));
-    byId.set(c.id, { name: c.name, allocated, spent, borrowed, available: allocated - spent });
+    const borrowedPaise = sumPaise(ops.filter(op => op.type === 'ADJUSTMENT' && op.referenceId === c.id));
+    const directPaise = sumPaise(ops.filter(op => op.type === 'INCOME' && op.referenceId === c.id));
+    // Share is a percentage (float); the split is rounded to whole paise once.
+    const sharePaise = BigInt(Math.round((Number(poolPaise) * (shares.get(c.id) ?? 0)) / 100));
+    const allocatedPaise = sharePaise + directPaise + borrowedPaise;
+    const spentPaise = sumPaise(ops.filter(op => op.type === 'EXPENSE' && op.referenceId === c.id));
+    const availablePaise = allocatedPaise - spentPaise;
+    byId.set(c.id, {
+      name: c.name,
+      allocated: rupees(allocatedPaise),
+      spent: rupees(spentPaise),
+      borrowed: rupees(borrowedPaise),
+      available: rupees(availablePaise),
+      allocatedPaise, spentPaise, borrowedPaise, availablePaise
+    });
   }
 
-  const defaultIn = sum(ops.filter(op => op.type === 'INCOME' && isDefaultRef(op.referenceId)));
-  const defaultSpent = sum(ops.filter(op => op.type === 'EXPENSE' && isDefaultRef(op.referenceId)));
-  const defaultBorrowed = sum(ops.filter(op => op.type === 'ADJUSTMENT' && isDefaultRef(op.referenceId)));
+  const defaultInPaise = sumPaise(ops.filter(op => op.type === 'INCOME' && isDefaultRef(op.referenceId)));
+  const defaultSpentPaise = sumPaise(ops.filter(op => op.type === 'EXPENSE' && isDefaultRef(op.referenceId)));
+  const defaultBorrowedPaise = sumPaise(ops.filter(op => op.type === 'ADJUSTMENT' && isDefaultRef(op.referenceId)));
+  const defaultAvailablePaise = defaultInPaise + defaultBorrowedPaise - defaultSpentPaise;
 
-  return { byId, defaultAvailable: defaultIn + defaultBorrowed - defaultSpent, defaultBorrowed, defaultIn, defaultSpent };
+  return {
+    byId,
+    defaultAvailable: rupees(defaultAvailablePaise),
+    defaultBorrowed: rupees(defaultBorrowedPaise),
+    defaultIn: rupees(defaultInPaise),
+    defaultSpent: rupees(defaultSpentPaise),
+    defaultAvailablePaise,
+    defaultBorrowedPaise,
+    defaultInPaise,
+    defaultSpentPaise
+  };
 }
-
-const toPaise = (rupees: number) => BigInt(Math.round(rupees * 100));
 
 /**
  * Categories that can lend to `targetId`, with what they really have (in paise) — the same numbers as the Home cards.
@@ -111,14 +135,14 @@ export function recoverySources<C extends { id: string; name: string; parentId?:
 ): { categoryId: string; name: string; availableBalance: bigint; priority: number }[] {
   const money = categoryMoney(categories, ledger, liveAccountIds);
   const sources: { categoryId: string; name: string; availableBalance: bigint; priority: number }[] = [];
-  if (!isDefaultRef(targetId) && money.defaultAvailable > 0) {
+  if (!isDefaultRef(targetId) && money.defaultAvailablePaise > 0n) {
     const def = categories.find(isDefaultCategory);
-    sources.push({ categoryId: def?.id ?? 'cat-default-buffer', name: 'Default Category', availableBalance: toPaise(money.defaultAvailable), priority: def?.priority ?? 3 });
+    sources.push({ categoryId: def?.id ?? 'cat-default-buffer', name: 'Default Category', availableBalance: money.defaultAvailablePaise, priority: def?.priority ?? 3 });
   }
   for (const c of categories) {
     const m = money.byId.get(c.id);
-    if (!m || c.id === targetId || m.available <= 0) continue;
-    sources.push({ categoryId: c.id, name: c.name, availableBalance: toPaise(m.available), priority: c.priority ?? 3 });
+    if (!m || c.id === targetId || m.availablePaise <= 0n) continue;
+    sources.push({ categoryId: c.id, name: c.name, availableBalance: m.availablePaise, priority: c.priority ?? 3 });
   }
   return sources;
 }
@@ -138,12 +162,12 @@ export function budgetTreeAmounts<C extends { id: string; name: string; parentId
   return {
     assigned: (catId: string): bigint => {
       const c = byCat.get(catId);
-      if (c && isDefaultCategory(c)) return toPaise(money.defaultIn + money.defaultBorrowed);
-      return toPaise(money.byId.get(catId)?.allocated ?? 0);
+      if (c && isDefaultCategory(c)) return money.defaultInPaise + money.defaultBorrowedPaise;
+      return money.byId.get(catId)?.allocatedPaise ?? 0n;
     },
     spent: (catId: string): bigint => {
       const c = byCat.get(catId);
-      if (c && isDefaultCategory(c)) return toPaise(money.defaultSpent);
+      if (c && isDefaultCategory(c)) return money.defaultSpentPaise;
       return ops.filter(op => op.type === 'EXPENSE' && op.referenceId === catId).reduce((s, op) => s + op.amount, 0n);
     },
   };

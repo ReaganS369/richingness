@@ -31,9 +31,9 @@ export function availablePaise(
 ): (id: string) => bigint {
   const money = categoryMoney(categories, ledger, new Set(accountIds));
   return (id: string) => {
-    if (isDefaultRef(id)) return BigInt(Math.round(money.defaultAvailable * 100));
+    if (isDefaultRef(id)) return money.defaultAvailablePaise;
     const m = money.byId.get(id);
-    return m ? BigInt(Math.round(m.available * 100)) : 0n;
+    return m ? m.availablePaise : 0n;
   };
 }
 

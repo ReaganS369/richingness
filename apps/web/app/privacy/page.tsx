@@ -5,7 +5,7 @@ export const metadata: Metadata = { title: 'Privacy policy — Richingness' };
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy policy" updated="5 December 2026">
+    <LegalPage title="Privacy policy" updated="6 December 2026">
       <p>Richingness is a local-first budgeting app. This policy explains what we store, where, and the choices you have. In short: your budget lives on your device, the cloud is optional, and we never sell your data.</p>
 
       <h2>1. Data on your device</h2>
@@ -27,7 +27,8 @@ export default function PrivacyPage() {
       <h2>5. Who can see your data</h2>
       <ul>
         <li><b>You.</b> Always.</li>
-        <li><b>Our admins and support staff</b> can see your email, devices, sync health and counts (for example &ldquo;3 accounts, 120 transactions&rdquo;). They cannot see your transactions unless you turn on <i>Let support see my transactions</i> in Settings, and every such access is logged.</li>
+        <li><b>Our admins and support staff</b> can see your email, devices, sync health and counts (for example &ldquo;3 accounts, 120 transactions&rdquo;).</li>
+        <li><b>Only admins</b> (not support staff) can view your transactions, and only while you have <i>Let an admin see my transactions</i> turned on in Settings → Privacy. Each view is recorded in an audit log. An admin may also export your data to handle an export or deletion request; that is logged too.</li>
         <li><b>No one else.</b> We do not sell, rent or share your data, and there are no ads.</li>
       </ul>
 

@@ -21,13 +21,15 @@ export function AccountPrivacyCard() {
   const [typed, setTyped] = useState('');
 
   useEffect(() => {
-    if (isGuest || !supabase) return;
-    supabase.schema('richingness').from('profiles').select('support_access_granted').maybeSingle()
+    const userId = session?.id;
+    if (isGuest || !supabase || !userId) return;
+    // Staff can read every profile (RLS), so always filter to the signed-in user's own row.
+    supabase.schema('richingness').from('profiles').select('support_access_granted').eq('user_id', userId).maybeSingle()
       .then(
-        ({ data }) => setConsent(!!(data as { support_access_granted?: boolean } | null)?.support_access_granted),
+        ({ data, error: err }) => setConsent(err ? null : !!(data as { support_access_granted?: boolean } | null)?.support_access_granted),
         () => setConsent(null)
       );
-  }, [isGuest]);
+  }, [isGuest, session?.id]);
 
   const toggleConsent = async (v: boolean) => {
     if (!supabase) return;
@@ -68,6 +70,8 @@ export function AccountPrivacyCard() {
     }
     track('account_deleted', {});
     await supabase.auth.signOut().catch(() => {});
+    // The admin-gate cookie mirrors the access token; drop it now rather than waiting for expiry.
+    document.cookie = `rch-at=; Max-Age=0; path=/; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
     await wipeAllSiteData();
   };
 
@@ -83,7 +87,9 @@ export function AccountPrivacyCard() {
     );
   }
 
-  const confirmMatches = typed.trim().toLowerCase() === (session?.email ?? '').toLowerCase() && !!session?.email;
+  // Phone-only accounts have no email: confirm by typing DELETE instead.
+  const confirmWord = session?.email || 'DELETE';
+  const confirmMatches = typed.trim().toLowerCase() === confirmWord.toLowerCase();
 
   return (
     <section aria-labelledby="privacy-heading" className="space-y-2">
@@ -93,11 +99,11 @@ export function AccountPrivacyCard() {
           <div className="flex gap-3">
             <ShieldCheck className="w-5 h-5 text-brand shrink-0 mt-0.5" />
             <div>
-              <p className="text-sm font-semibold text-fg">Let support see my transactions</p>
-              <p className="text-xs text-sage">Off by default. Turn it on only while support is helping you; every access is logged.</p>
+              <p className="text-sm font-semibold text-fg">Let an admin see my transactions</p>
+              <p className="text-xs text-sage">Off by default. Turn it on only while we&apos;re helping you. While it&apos;s on, Richingness admins (not support agents) can view your transactions, and each view is recorded in an audit log.</p>
             </div>
           </div>
-          <Toggle on={!!consent} onChange={toggleConsent} label="Let support see my transactions" />
+          <Toggle on={!!consent} onChange={toggleConsent} label="Let an admin see my transactions" />
         </div>
         <button type="button" onClick={downloadBackup} className="w-full flex items-center gap-3 p-4 text-left hover:bg-surface-raised">
           <Download className="w-5 h-5 text-brand shrink-0" />
@@ -129,8 +135,8 @@ export function AccountPrivacyCard() {
             <p className="text-fg">This permanently deletes your Richingness account, every synced record and this device&apos;s copy. It cannot be undone.</p>
             <p className="text-sage">Want a copy first? <button type="button" className="text-brand underline" onClick={downloadBackup}>Download my data</button></p>
             <label className="block">
-              <span className="field-label mb-1.5 block">Type {session?.email} to confirm</span>
-              <input className="field" value={typed} onChange={e => setTyped(e.target.value)} placeholder={session?.email} autoComplete="off" />
+              <span className="field-label mb-1.5 block">Type {confirmWord} to confirm</span>
+              <input className="field" value={typed} onChange={e => setTyped(e.target.value)} placeholder={confirmWord} autoComplete="off" />
             </label>
             {error && <p role="alert" className="text-xs text-danger">{error}</p>}
           </div>

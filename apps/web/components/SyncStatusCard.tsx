@@ -52,9 +52,10 @@ export function SyncPill({ onClick }: { onClick?: () => void }) {
 
 /** Settings card: status, pending count, last sync time and a retry button. */
 export function SyncStatusCard({ onTurnOnSync }: { onTurnOnSync?: () => void }) {
-  const { syncStatus, session, syncError, pendingChanges, lastSyncedAt, triggerSyncPass, accountStatus } = useAppStore();
+  const { syncStatus, session, syncError, pendingChanges, deadCount, lastSyncedAt, triggerSyncPass, accountStatus } = useAppStore();
+  const suspended = accountStatus === 'suspended';
   const isGuest = !!session?.isGuest;
-  const d = accountStatus === 'suspended' && !isGuest
+  const d = suspended && !isGuest
     ? { label: 'Account suspended', tone: 'error' as const, Icon: AlertTriangle, detail: 'An administrator suspended this account. Your data stays on this device and can be exported, but changes will not sync. Contact support.' }
     : describeSync(syncStatus, isGuest, syncError);
   const [busy, setBusy] = React.useState(false);
@@ -78,6 +79,7 @@ export function SyncStatusCard({ onTurnOnSync }: { onTurnOnSync?: () => void }) 
         {!isGuest && (
           <p className="text-2xs text-sage-dim mt-1">
             {pendingChanges > 0 ? `${pendingChanges} change${pendingChanges === 1 ? '' : 's'} waiting to upload · ` : ''}
+            {deadCount > 0 ? `${deadCount} change${deadCount === 1 ? '' : 's'} couldn't upload · ` : ''}
             {lastSyncedAt ? `Last synced ${new Date(lastSyncedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}` : 'Not synced yet'}
           </p>
         )}
@@ -87,7 +89,7 @@ export function SyncStatusCard({ onTurnOnSync }: { onTurnOnSync?: () => void }) 
           <button type="button" onClick={onTurnOnSync} className="btn btn-primary btn-sm w-full sm:w-auto sm:shrink-0">Turn on sync</button>
         )
       ) : (
-        (d.tone === 'error' || d.tone === 'muted' || d.tone === 'warn') && (
+        !suspended && (d.tone === 'error' || d.tone === 'muted' || d.tone === 'warn' || deadCount > 0) && (
           <button type="button" onClick={retry} disabled={busy} className="btn btn-outline btn-sm shrink-0" aria-label="Retry sync">
             <RefreshCw className={`w-3.5 h-3.5 ${busy ? 'animate-spin' : ''}`} />
             Retry

@@ -5,9 +5,16 @@
  *  - Next.js static assets (/_next/static, hashed): cache first.
  *  - Icons/images: stale-while-revalidate.
  *  - Never cached: /admin, /api, /auth, and anything cross-origin (Supabase).
+ *
+ * Versioning: the app registers `/sw.js?v=<build id>` (components/ServiceWorker.tsx), so every deploy
+ * installs a new worker with its own cache name, and activation deletes every older cache — old
+ * /_next/static chunks don't pile up. The static cache is also capped as a backstop.
  */
-const VERSION = 'richingness-v1';
+const BUILD = new URL(self.location.href).searchParams.get('v') || 'v1';
+const VERSION = `richingness-${BUILD}`;
 const SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/privacy', '/terms'];
+/** Most entries kept in the cache; the oldest are dropped first. */
+const MAX_ENTRIES = 150;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).catch(() => undefined));
@@ -16,9 +23,30 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then(() => trimCache())
+      .then(() => self.clients.claim())
   );
 });
+
+/** Drop the oldest entries (cache keys are in insertion order) beyond MAX_ENTRIES, never the shell. */
+let trimming = null;
+function trimCache() {
+  if (trimming) return trimming;
+  trimming = caches.open(VERSION).then(async (cache) => {
+    const keys = await cache.keys();
+    const shell = new Set(SHELL.map((p) => new URL(p, self.location.origin).href));
+    const removable = keys.filter((k) => !shell.has(k.url));
+    const excess = keys.length - MAX_ENTRIES;
+    if (excess > 0) await Promise.all(removable.slice(0, excess).map((k) => cache.delete(k)));
+  }).catch(() => undefined).finally(() => { trimming = null; });
+  return trimming;
+}
+
+function put(req, res) {
+  return caches.open(VERSION).then((c) => c.put(req, res)).then(() => trimCache()).catch(() => undefined);
+}
 
 function isPrivate(url) {
   return url.pathname.startsWith('/admin') || url.pathname.startsWith('/api') || url.pathname.startsWith('/auth');
@@ -34,10 +62,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          if (res.ok && url.pathname === '/') {
-            const copy = res.clone();
-            caches.open(VERSION).then((c) => c.put('/', copy));
-          }
+          if (res.ok && url.pathname === '/') put('/', res.clone());
           return res;
         })
         .catch(() => caches.match(url.pathname).then((hit) => hit || caches.match('/')))
@@ -48,7 +73,7 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/_next/static/')) {
     event.respondWith(
       caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-        if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); }
+        if (res.ok) put(req, res.clone());
         return res;
       }))
     );
@@ -59,7 +84,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       caches.match(req).then((hit) => {
         const network = fetch(req).then((res) => {
-          if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); }
+          if (res.ok) put(req, res.clone());
           return res;
         }).catch(() => hit);
         return hit || network;

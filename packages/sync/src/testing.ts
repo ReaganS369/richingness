@@ -18,7 +18,7 @@ import {
   AuditLog,
   GENERIC_TABLES
 } from '@repo/database';
-import { ISyncAdapter, SyncPullResponse } from './interfaces.js';
+import { ISyncAdapter, SyncPullResponse, PullCursors, PullTableKey } from './interfaces.js';
 
 type Row = Record<string, any>;
 
@@ -71,6 +71,8 @@ export class FakeCloud {
   rows = new Map<string, Row>(); // key: user|table|id
   clock = Date.parse('2026-12-01T00:00:00Z');
   failTables = new Set<string>();
+  /** Cursors passed to each pullChanges call (most recent last). */
+  pulls: Array<PullCursors | undefined> = [];
 
   adapterFor(userId: string): ISyncAdapter {
     const cloud = this;
@@ -81,19 +83,28 @@ export class FakeCloud {
         for (const op of ops) {
           if (cloud.failTables.has(op.table)) continue;
           const key = `${userId}|${op.table}|${op.payload.id ?? op.payload.deviceId}`;
-          const prev = cloud.rows.get(key) ?? {};
+          const prev = cloud.rows.get(key);
+          // Like the server trigger: an update carrying an older clock is silently skipped.
+          if (prev && prev.hlcTimestamp && op.payload.hlcTimestamp && String(op.payload.hlcTimestamp) < prev.hlcTimestamp) {
+            ok.push(op.id);
+            continue;
+          }
           cloud.clock += 1000;
           // Server assigns updated_at, like the touch_updated_at trigger.
-          cloud.rows.set(key, { ...prev, ...op.payload, updatedAt: new Date(cloud.clock).toISOString(), __table: op.table, __user: userId });
+          cloud.rows.set(key, { ...(prev ?? {}), ...op.payload, updatedAt: new Date(cloud.clock).toISOString(), __table: op.table, __user: userId });
           ok.push(op.id);
         }
         return ok;
       },
-      async pullChanges(since: Date | null) {
+      async pullChanges(lastSyncedAt: Date | null, cursors?: PullCursors) {
+        cloud.pulls.push(cursors);
         const res: SyncPullResponse = { accounts: [], categories: [], ledger: [], goals: [], devices: [], userPreferences: [], auditLogs: [], generic: {} };
         for (const r of cloud.rows.values()) {
           if (r.__user !== userId) continue;
-          if (since && new Date(r.updatedAt).getTime() <= since.getTime()) continue;
+          const c = cursors?.[r.__table as PullTableKey];
+          const since = c !== undefined ? c : lastSyncedAt;
+          // Inclusive bound, like the adapter's gte.
+          if (since && new Date(r.updatedAt).getTime() < since.getTime()) continue;
           const { __table, __user, ...row } = r;
           if (CORE_REMOTE[__table]) (res[CORE_REMOTE[__table]] as Row[]).push(row);
           else if ((GENERIC_TABLES as readonly string[]).includes(__table)) {
@@ -103,6 +114,11 @@ export class FakeCloud {
         return res;
       }
     };
+  }
+
+  /** Put a row straight into the cloud (another device's write), with a chosen server updated_at. */
+  insertRaw(userId: string, table: string, row: Row, updatedAt: string) {
+    this.rows.set(`${userId}|${table}|${row.id}`, { ...row, updatedAt, __table: table, __user: userId });
   }
 
   count(userId: string, table: string) {

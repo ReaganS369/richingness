@@ -38,7 +38,8 @@ describe('sync engine · new tables', () => {
     const cloud = new FakeCloud();
     cloud.failTables.add('scheduled_spends');
     const repo = new MemoryRepo();
-    const eng = new SyncEngine(repo, cloud.adapterFor(USER), 'd');
+    let now = Date.now();
+    const eng = new SyncEngine(repo, cloud.adapterFor(USER), 'd', { now: () => now });
     await save(eng, repo, 'scheduled_spends', { id: 'bill-x', name: 'EMI', amount: 650_000n, frequency: 'MONTHLY', dueDay: 10, status: 'ACTIVE' });
     await eng.sync();
     expect(eng.getState().state).toBe('failed');
@@ -46,6 +47,7 @@ describe('sync engine · new tables', () => {
     expect(pending).toHaveLength(1);
     expect(pending[0].attempts).toBe(1);
     cloud.failTables.clear();
+    now += 15_000; // first retry after the backoff delay
     await eng.sync();
     expect(eng.getState().state).toBe('synced');
     expect(await repo.getPendingOperations()).toHaveLength(0);

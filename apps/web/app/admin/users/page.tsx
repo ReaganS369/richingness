@@ -38,7 +38,7 @@ export default function AdminUsersPage() {
   useEffect(() => { void load(); }, [debounced, page]); // eslint-disable-line
 
   const columns: Column<AdminUserRow>[] = [
-    { key: 'email', header: 'Email', render: r => <span className="font-medium">{r.email}</span> },
+    { key: 'email', header: 'Email', render: r => <span className="font-medium">{r.email || <span className="text-sage">No email · {r.user_id.slice(0, 8)}</span>}</span> },
     { key: 'name', header: 'Name', render: r => r.display_name || <span className="text-sage">—</span> },
     { key: 'role', header: 'Role', render: r => <Badge tone={r.role === 'admin' ? 'brand' : r.role === 'support' ? 'ok' : 'muted'}>{r.role}</Badge> },
     { key: 'status', header: 'Status', render: r => <Badge tone={r.status === 'suspended' ? 'error' : 'ok'}>{r.status}</Badge> },
@@ -92,12 +92,14 @@ function UserDrawer({ userId, onClose, onChanged }: { userId: string; onClose: (
   };
 
   const p = detail?.profile;
+  // Phone-only accounts have no email; the server also accepts the user id as confirmation.
+  const deleteConfirm = detail?.email || userId;
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-black/60" onClick={onClose}>
       <aside role="dialog" aria-modal="true" aria-label="User details" className="w-full max-w-xl h-full overflow-y-auto bg-surface border-l border-line p-6 space-y-5" onClick={e => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-lg font-semibold text-fg truncate">{detail?.email ?? 'Loading…'}</h2>
+            <h2 className="text-lg font-semibold text-fg truncate">{detail ? (detail.email || detail.user_id) : 'Loading…'}</h2>
             <p className="text-xs text-sage">{userId}</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="p-2 rounded-lg text-sage hover:text-fg hover:bg-surface-raised"><X className="w-5 h-5" /></button>
@@ -174,14 +176,14 @@ function UserDrawer({ userId, onClose, onChanged }: { userId: string; onClose: (
               </div>
               {confirmDelete && (
                 <div className="mt-3 rounded-xl border border-danger/40 bg-danger/5 p-3 space-y-2">
-                  <p className="text-sm text-fg">This permanently deletes the account and all synced data. Type <b>{detail.email}</b> to confirm.</p>
-                  <input className="field" value={typed} onChange={e => setTyped(e.target.value)} placeholder={detail.email} aria-label="Type the email to confirm" />
+                  <p className="text-sm text-fg">This permanently deletes the account and all synced data. Type <b>{deleteConfirm}</b> to confirm{detail.email ? '' : ' (this account has no email, so use its user id)'}.</p>
+                  <input className="field" value={typed} onChange={e => setTyped(e.target.value)} placeholder={deleteConfirm} aria-label="Type the confirmation to delete" />
                   <div className="flex gap-2">
                     <button type="button" className="btn btn-outline btn-sm" onClick={() => { setConfirmDelete(false); setTyped(''); }}>Cancel</button>
                     <button
                       type="button"
                       className="btn btn-danger btn-sm"
-                      disabled={typed.trim().toLowerCase() !== detail.email.toLowerCase() || !!busy}
+                      disabled={typed.trim().toLowerCase() !== deleteConfirm.toLowerCase() || !!busy}
                       onClick={async () => {
                         setBusy('delete');
                         try {

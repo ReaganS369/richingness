@@ -36,4 +36,20 @@ describe('WebRepository · guest upgrade re-key', () => {
     expect((await repo.forUser('a').getRecords('scheduled_spends'))[0].name).toBe('A rent');
     expect((await repo.forUser('b').getRecords('scheduled_spends'))[0].name).toBe('B rent');
   });
+
+  it('moves guest preferences, but keeps the account preferences if it already has some', async () => {
+    const repo = new WebRepository();
+    await repo.forUser('g1').savePreferences({ userId: 'g1', theme: 'dark' } as never);
+    await repo.forUser('g1').saveAccount({ id: 'acc-p1', name: 'A', type: 'cash', currency: 'INR' });
+    expect(await repo.rekeyUser('g1', 'u1')).toBe(2);
+    expect(await repo.forUser('g1').getPreferences()).toBeNull();
+    expect((await repo.forUser('u1').getPreferences())).toMatchObject({ userId: 'u1', theme: 'dark' });
+
+    await repo.forUser('g2').savePreferences({ userId: 'g2', theme: 'dark' } as never);
+    await repo.forUser('u2').savePreferences({ userId: 'u2', theme: 'light' } as never);
+    await repo.forUser('g2').saveAccount({ id: 'acc-p2', name: 'A', type: 'cash', currency: 'INR' });
+    expect(await repo.rekeyUser('g2', 'u2')).toBe(1);
+    expect(await repo.forUser('g2').getPreferences()).toBeNull();
+    expect((await repo.forUser('u2').getPreferences())!.theme).toBe('light');
+  });
 });

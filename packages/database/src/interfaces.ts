@@ -11,6 +11,10 @@ export interface PendingOperation {
   payload: Record<string, unknown>;
   hlcTimestamp: string;
   attempts: number;
+  /** ISO time before which a failed op is not retried (exponential backoff). */
+  nextAttemptAt?: string;
+  /** Set when the op exhausted its attempts; it is kept (dead letter) until retried explicitly. */
+  deadAt?: string;
 }
 
 export interface IDatabaseDriver {

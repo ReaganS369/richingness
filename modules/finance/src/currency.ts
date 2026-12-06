@@ -42,3 +42,15 @@ export function convertCurrency(
     rate: matchedRate.rate,
   };
 }
+
+/**
+ * Strictly parse a stored money amount (paise) — a bigint, a safe integer number, or an integer
+ * string like "-1250". Returns null for anything else ("12.5", "", "1e3", NaN, objects), so callers
+ * such as backup import can reject bad data before writing anything.
+ */
+export function parsePaise(value: unknown): bigint | null {
+  if (typeof value === 'bigint') return value;
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? BigInt(value) : null;
+  if (typeof value === 'string' && /^-?\d{1,20}$/.test(value.trim())) return BigInt(value.trim());
+  return null;
+}

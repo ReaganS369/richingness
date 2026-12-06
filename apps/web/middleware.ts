@@ -18,11 +18,15 @@ export async function middleware(req: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const token = req.cookies.get('rch-at')?.value;
+  let staleToken = false;
   const deny = () => {
     const to = req.nextUrl.clone();
     to.pathname = '/';
     to.search = '?admin=denied';
-    return NextResponse.redirect(to);
+    const res = NextResponse.redirect(to);
+    // Expired / revoked / forged token (e.g. left behind after sign-out): clear the cookie.
+    if (staleToken) res.cookies.set('rch-at', '', { path: '/', maxAge: 0, sameSite: 'lax' });
+    return res;
   };
   // Local UI work only: lets `next dev` render the console shell without an admin session.
   // Ignored in production builds; the database still refuses every admin call.
@@ -45,6 +49,7 @@ export async function middleware(req: NextRequest) {
       cache: 'no-store'
     });
     if (res.ok) role = (await res.json()) as string | null;
+    else if (res.status === 401) staleToken = true;
   } catch {
     role = null;
   }

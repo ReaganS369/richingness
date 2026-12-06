@@ -77,6 +77,11 @@ class RichingnessDexie extends Dexie {
 
 type Listener = () => void;
 
+/** True if `a` carries a strictly newer HLC than `b` (rows without a clock are oldest). */
+function isNewer(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  return String(a.hlcTimestamp ?? '') > String(b.hlcTimestamp ?? '');
+}
+
 export class WebRepository implements IRepository {
   private db: RichingnessDexie;
   private listeners: Map<string, Set<Listener>> = new Map();
@@ -98,10 +103,25 @@ export class WebRepository implements IRepository {
     await db.transaction('rw', [...coreTables, ...genericTables, db.syncOutbox, db.userPreferences], async () => {
       for (const table of coreTables) {
         const rows = await table.where('userId').equals(fromUserId).toArray();
+        const keyPath = table.schema.primKey.keyPath as string;
         for (const row of rows) {
+          // These tables are keyed by id alone. Never let the guest copy replace a signed-in row
+          // with the same key unless the guest copy is newer by clock.
+          const existing = await table.get(row[keyPath] as string);
+          if (existing && existing.userId === toUserId && !isNewer(row, existing)) continue;
           await table.put({ ...row, userId: toUserId });
           moved++;
         }
+      }
+      // Preferences are keyed by userId: move the guest's unless the account already has its own.
+      const guestPrefs = await db.userPreferences.get(fromUserId);
+      if (guestPrefs) {
+        const existingPrefs = await db.userPreferences.get(toUserId);
+        if (!existingPrefs) {
+          await db.userPreferences.put({ ...guestPrefs, userId: toUserId });
+          moved++;
+        }
+        await db.userPreferences.delete(fromUserId);
       }
       for (const table of genericTables) {
         const rows = await table.where('userId').equals(fromUserId).toArray();
@@ -120,7 +140,7 @@ export class WebRepository implements IRepository {
       const stale = await db.syncOutbox.where('userId').equals(fromUserId).primaryKeys();
       await db.syncOutbox.bulkDelete(stale as string[]);
     });
-    this.notify(['accounts', 'categories', 'ledger', 'goals', ...GENERIC_TABLES]);
+    this.notify(['accounts', 'categories', 'ledger', 'goals', 'user_preferences', ...GENERIC_TABLES]);
     return moved;
   }
 

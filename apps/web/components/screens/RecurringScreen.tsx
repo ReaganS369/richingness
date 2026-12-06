@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { CalendarClock, Plus, Trash2, Check, Banknote } from 'lucide-react';
-import { nextDueDate, daysUntil, dueWithin } from '@repo/module-budget';
+import { nextDueDate, daysUntil, dueWithin, isPaidThisCycle, nextPayday } from '@repo/module-budget';
 import { formatINR, paiseToInput } from '@repo/shared';
 import { useAppStore, IncomeSource, ScheduledSpend, rupeesToPaise } from '../../app/store';
 import { ScreenHeader, EmptyState, Segmented, Toggle, LoadingRows } from '../ui/ScreenHeader';
@@ -39,10 +39,10 @@ export function RecurringScreen({ onBack }: { onBack: () => void }) {
   const flash = (m: string) => { setToast(m); setTimeout(() => setToast(null), 2600); };
 
   const bills = useMemo(() => scheduledSpends
-    .map(s => ({ s, next: nextDueDate({ frequency: s.frequency, dueDay: s.dueDay, lastPaidDate: s.lastPaidDate, startDate: s.startDate }, today) }))
+    .map(s => ({ s, next: nextDueDate(s, today) }))
     .sort((a, b) => (a.next?.getTime() ?? Infinity) - (b.next?.getTime() ?? Infinity)), [scheduledSpends]);
 
-  const dueSoon = dueWithin(scheduledSpends.map(s => ({ frequency: s.frequency, dueDay: s.dueDay, lastPaidDate: s.lastPaidDate, startDate: s.startDate, amount: s.amount })), 30, today);
+  const dueSoon = dueWithin(scheduledSpends, 30, today);
 
   const accountName = (id: string) => (id === 'GLOBAL' ? 'Main account' : accounts.find(a => a.id === id)?.name ?? 'Main account');
 
@@ -50,8 +50,8 @@ export function RecurringScreen({ onBack }: { onBack: () => void }) {
     if (accounts.length === 0) { flash('Add an account first.'); return; }
     setBusyId(s.id);
     try {
-      await payScheduledSpendEarly(s.id);
-      flash(`Paid ${s.name} · ${formatINR(s.amount)}`);
+      const paid = await payScheduledSpendEarly(s.id);
+      flash(paid ? `Paid ${s.name} · ${formatINR(s.amount)}` : `${s.name} is already paid this cycle`);
     } finally { setBusyId(null); }
   };
 
@@ -88,7 +88,8 @@ export function RecurringScreen({ onBack }: { onBack: () => void }) {
           <ul className="space-y-2">
             {bills.map(({ s, next }) => {
               const days = next ? daysUntil(next, today) : null;
-              const paidThisCycle = !!s.lastPaidDate && (!next || days === null || days > 0) && s.status !== 'ACTIVE';
+              // Derived from dates (last payment vs the current cycle), not the stored status.
+              const paidThisCycle = isPaidThisCycle(s, today);
               return (
                 <li key={s.id} className="card p-3 flex items-center gap-3">
                   <DateChip date={next} />
@@ -130,7 +131,7 @@ export function RecurringScreen({ onBack }: { onBack: () => void }) {
         ) : (
           <ul className="space-y-2">
             {incomeSources.map(src => {
-              const next = src.frequency === 'ONE_TIME' ? null : nextDueDate({ frequency: src.frequency, dueDay: src.dayOfMonth ?? 1 }, today);
+              const next = nextPayday(src, today);
               return (
                 <li key={src.id} className="card p-3 flex items-center gap-3">
                   <DateChip date={next} />

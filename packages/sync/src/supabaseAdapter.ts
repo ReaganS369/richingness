@@ -1,5 +1,5 @@
 import { SupabaseClient } from '@supabase/supabase-js';
-import { ISyncAdapter, SyncPullResponse } from './interfaces.js';
+import { ISyncAdapter, SyncPullResponse, PullCursors, PullTableKey, TransientSyncError } from './interfaces.js';
 import { PendingOperation } from './outbox.js';
 import { 
   Account, 
@@ -39,6 +39,63 @@ const snakeToCamel = (k: string) => k.replace(/_([a-z])/g, (_m, c: string) => c.
 
 /** Local-only or sync bookkeeping keys that are not copied as data columns. */
 const SYNC_FIELDS = new Set(['hlcTimestamp', 'updatedAt', 'deletedAt', 'userId', 'pk']);
+
+/** Tag for a bigint nested inside a JSON column (e.g. user_settings.value); JSON has no bigint. */
+export const BIGINT_TAG = '$bigint';
+
+/** Make a value JSON-safe: nested bigints become `{ $bigint: "123" }`, Dates ISO strings. */
+export function toJsonSafe(v: unknown): unknown {
+  if (typeof v === 'bigint') return { [BIGINT_TAG]: v.toString() };
+  if (v instanceof Date) return v.toISOString();
+  if (Array.isArray(v)) return v.map(toJsonSafe);
+  if (v && typeof v === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v)) if (x !== undefined) out[k] = toJsonSafe(x);
+    return out;
+  }
+  return v;
+}
+
+/** Inverse of `toJsonSafe` for bigints (Dates stay strings). */
+export function fromJsonSafe(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(fromJsonSafe);
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    const keys = Object.keys(o);
+    if (keys.length === 1 && keys[0] === BIGINT_TAG && typeof o[BIGINT_TAG] === 'string' && /^-?\d+$/.test(o[BIGINT_TAG] as string)) {
+      return BigInt(o[BIGINT_TAG] as string);
+    }
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(o)) out[k] = fromJsonSafe(x);
+    return out;
+  }
+  return v;
+}
+
+/** Rows per request when pulling (PostgREST caps responses at 1000 by default). */
+export const PULL_PAGE_SIZE = 500;
+
+/** Remote table → key of the per-table pull cursor. */
+const REMOTE_TO_CURSOR: Record<string, PullTableKey> = {
+  accounts: 'accounts',
+  budget_categories: 'categories',
+  ledger_operations: 'ledger',
+  saving_goals: 'goals',
+  devices: 'devices',
+  user_preferences: 'user_preferences'
+};
+
+/** Value for a PostgREST `or=(...)` filter, double-quoted so ':' ',' '(' etc. are literal. */
+const pgrstQuote = (v: string) => `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+
+/** Network-level failure (offline, DNS, timeout, gateway) rather than a rejected row. */
+function isTransientError(err: unknown): boolean {
+  const e = err as { message?: string; code?: string; status?: number } | null;
+  const msg = String(e?.message ?? err ?? '');
+  if (/failed to fetch|fetch failed|networkerror|network request failed|load failed|timed? ?out|ECONN|ENOTFOUND|EAI_AGAIN/i.test(msg)) return true;
+  const status = Number(e?.status);
+  return status === 0 || status === 502 || status === 503 || status === 504;
+}
 
 export class SupabaseSyncAdapter implements ISyncAdapter {
   private supabase: SupabaseClient | null = null;
@@ -126,8 +183,7 @@ export class SupabaseSyncAdapter implements ISyncAdapter {
     }
 
     const successIds: string[] = [];
-    const { data: sessionData } = await this.supabase.auth.getSession();
-    const userId = sessionData.session?.user?.id;
+    const userId = await this.currentUserId();
     if (!userId) {
       throw new Error('Not signed in');
     }
@@ -137,49 +193,89 @@ export class SupabaseSyncAdapter implements ISyncAdapter {
     const ordered = [...operations].sort((a, b) => (rank[a.table] ?? 3) - (rank[b.table] ?? 3));
 
     for (const op of ordered) {
+      let error: { message: string } | null = null;
+      const remoteTable = (() => { try { return this.getRemoteTableName(op.table); } catch { return op.table; } })();
       try {
-        const remoteTable = this.getRemoteTableName(op.table);
-        const mappedPayload: Record<string, any> = { ...this.toRemotePayload(op.table, op.payload), user_id: userId };
-
-        let error: { message: string } | null = null;
-        if (op.operationType === 'delete' && !this.isFullRecord(op.table, op.payload)) {
-          // Soft delete: only the sync columns change.
-          const keyCol = op.table === 'devices' ? 'device_id' : 'id';
-          const keyVal = (op.payload as Record<string, unknown>)[op.table === 'devices' ? 'deviceId' : 'id'] as string;
-          const res = await this.supabase
-            .schema('richingness')
-            .from(remoteTable)
-            .update({
-              deleted_at: mappedPayload.deleted_at ?? new Date().toISOString(),
-              hlc_timestamp: mappedPayload.hlc_timestamp,
-              updated_at: mappedPayload.updated_at
-            })
-            .eq('user_id', userId)
-            .eq(keyCol, keyVal);
-          error = res.error;
-        } else {
-          const res = await this.supabase
-            .schema('richingness')
-            .from(remoteTable)
-            .upsert(mappedPayload, { onConflict: this.conflictTarget(op.table) });
-          error = res.error;
+        error = await this.pushOne(op, userId);
+      } catch (err: any) {
+        error = { message: err?.message ?? String(err) };
+        if (isTransientError(err)) {
+          throw new TransientSyncError(`Upload interrupted: ${error.message}`, successIds);
         }
-
-        if (error) {
-          console.warn(`Failed to push outbox operation ${op.id} to table ${remoteTable}:`, error.message);
-        } else {
-          successIds.push(op.id);
+      }
+      if (error) {
+        if (isTransientError(error)) {
+          throw new TransientSyncError(`Upload interrupted: ${error.message}`, successIds);
         }
-      } catch (err) {
-        console.warn(`Error processing sync outbox operation ${op.id}:`, err);
+        console.warn(`Failed to push outbox operation ${op.id} to table ${remoteTable}:`, error.message);
+      } else {
+        successIds.push(op.id);
       }
     }
 
     return successIds;
   }
 
+  /** Signed-in user's id from the current session, or null. */
+  private async currentUserId(): Promise<string | null> {
+    if (!this.supabase) return null;
+    const { data } = await this.supabase.auth.getSession();
+    return data.session?.user?.id ?? null;
+  }
+
+  /** Push one op; returns the error (null on success). */
+  private async pushOne(op: PendingOperation, userId: string): Promise<{ message: string; status?: number } | null> {
+    const db = this.supabase!.schema('richingness');
+    const remoteTable = this.getRemoteTableName(op.table);
+    const mappedPayload: Record<string, any> = { ...this.toRemotePayload(op.table, op.payload), user_id: userId };
+
+    if (op.table === 'audit_log') {
+      // Clients can't write audit_logs (server-side history; events go through the
+      // log_user_event RPC). Nothing queues these today; drop any stray op as done.
+      console.warn(`Dropping audit_log outbox op ${op.id}: clients do not upload audit logs`);
+      return null;
+    }
+
+    if (op.table === 'ledger' && op.operationType === 'delete') {
+      // The ledger is append-only on the server (rows can't be changed or deleted; corrections
+      // are reversal entries). A delete op is never legitimate there, so it is dropped as done.
+      console.warn(`Dropping ledger delete op ${op.id}: ledger_operations is append-only`);
+      return null;
+    }
+
+    if (op.operationType === 'delete' && !this.isFullRecord(op.table, op.payload)) {
+      // Soft delete of a row we only know by key: change the sync columns and check it landed.
+      const keyCol = op.table === 'devices' ? 'device_id' : op.table === 'user_preferences' ? 'user_id' : 'id';
+      const keyVal = op.table === 'user_preferences'
+        ? userId
+        : (op.payload as Record<string, unknown>)[op.table === 'devices' ? 'deviceId' : 'id'] as string;
+      const res = await db
+        .from(remoteTable)
+        .update({
+          deleted_at: mappedPayload.deleted_at ?? new Date().toISOString(),
+          hlc_timestamp: mappedPayload.hlc_timestamp,
+          updated_at: mappedPayload.updated_at
+        })
+        .eq('user_id', userId)
+        .eq(keyCol, keyVal)
+        .select(keyCol);
+      if (res.error) return res.error;
+      if (Array.isArray(res.data) && res.data.length > 0) return null;
+      // 0 rows: either the server kept a newer version (its clock guard skipped us — fine, the
+      // next pull brings it), or the row isn't there and the delete would be lost.
+      const probe = await db.from(remoteTable).select(keyCol).eq('user_id', userId).eq(keyCol, keyVal).limit(1);
+      if (probe.error) return probe.error;
+      if (Array.isArray(probe.data) && probe.data.length > 0) return null;
+      return { message: `Cannot delete ${remoteTable}/${keyVal}: not on the server and no full record to store a tombstone` };
+    }
+
+    // Insert/update, or a delete carrying the whole row: upsert (a tombstone if deleted_at is set).
+    const res = await db.from(remoteTable).upsert(mappedPayload, { onConflict: this.conflictTarget(op.table) });
+    return res.error;
+  }
+
   // --- Puller remote entries mappings ---
-  public async pullChanges(lastSyncedAt: Date | null): Promise<SyncPullResponse> {
+  public async pullChanges(lastSyncedAt: Date | null, cursors?: PullCursors): Promise<SyncPullResponse> {
     const emptyResponse: SyncPullResponse = {
       accounts: [],
       categories: [],
@@ -194,18 +290,30 @@ export class SupabaseSyncAdapter implements ISyncAdapter {
       return emptyResponse;
     }
 
+    // Only ever pull the signed-in user's own rows. RLS also lets staff read other users' rows,
+    // and everything pulled is stored as this user's local data.
+    const userId = await this.currentUserId();
+    if (!userId) {
+      throw new Error('Not signed in');
+    }
+    const since = (remote: string): Date | null => {
+      const key = REMOTE_TO_CURSOR[remote] ?? (remote as PullTableKey);
+      const c = cursors?.[key];
+      return c !== undefined ? c : lastSyncedAt;
+    };
+
     try {
-      const accounts = await this.pullTable('accounts', lastSyncedAt, this.toLocalAccount.bind(this));
-      const categories = await this.pullTable('budget_categories', lastSyncedAt, this.toLocalCategory.bind(this));
-      const ledger = await this.pullTable('ledger_operations', lastSyncedAt, this.toLocalTransaction.bind(this));
-      const goals = await this.pullTable('saving_goals', lastSyncedAt, this.toLocalGoal.bind(this));
-      const devices = await this.pullTable('devices', lastSyncedAt, this.toLocalDevice.bind(this));
-      const userPreferences = await this.pullTable('user_preferences', lastSyncedAt, this.toLocalPreferences.bind(this));
+      const accounts = await this.pullTable('accounts', since('accounts'), this.toLocalAccount.bind(this), userId);
+      const categories = await this.pullTable('budget_categories', since('budget_categories'), this.toLocalCategory.bind(this), userId);
+      const ledger = await this.pullTable('ledger_operations', since('ledger_operations'), this.toLocalTransaction.bind(this), userId);
+      const goals = await this.pullTable('saving_goals', since('saving_goals'), this.toLocalGoal.bind(this), userId);
+      const devices = await this.pullTable('devices', since('devices'), this.toLocalDevice.bind(this), userId);
+      const userPreferences = await this.pullTable('user_preferences', since('user_preferences'), this.toLocalPreferences.bind(this), userId);
       // Audit logs are server-side history (admin console); clients don't pull them.
       const auditLogs: SyncPullResponse['auditLogs'] = [];
       const generic: Partial<Record<GenericTable, GenericRecord[]>> = {};
       for (const table of GENERIC_TABLES) {
-        generic[table] = await this.pullTable(table, lastSyncedAt, row => this.toLocalGeneric(table, row));
+        generic[table] = await this.pullTable(table, since(table), row => this.toLocalGeneric(table, row), userId);
       }
 
       return {
@@ -224,26 +332,52 @@ export class SupabaseSyncAdapter implements ISyncAdapter {
     }
   }
 
+  /**
+   * Every row of `userId` in `tableName` with updated_at >= since, oldest first. Pages with a
+   * keyset on (updated_at, key) so rows sharing a timestamp are neither skipped nor repeated,
+   * and rows edited while paging can't shift the window.
+   */
   private async pullTable<T>(
-    tableName: string, 
-    lastSyncedAt: Date | null, 
-    mapper: (row: any) => T
+    tableName: string,
+    since: Date | null,
+    mapper: (row: any) => T,
+    userId: string
   ): Promise<T[]> {
     if (!this.supabase) return [];
+    const keyCol = tableName === 'devices' ? 'device_id' : tableName === 'user_preferences' ? 'user_id' : 'id';
+    const out: T[] = [];
+    let after: { t: string; k: string } | null = null;
 
-    let query = this.supabase.schema('richingness').from(tableName).select('*');
-    if (lastSyncedAt) {
-      query = query.gt('updated_at', lastSyncedAt.toISOString());
+    for (;;) {
+      let query = this.supabase.schema('richingness').from(tableName).select('*').eq('user_id', userId);
+      if (after) {
+        const t = pgrstQuote(after.t);
+        query = query.or(`updated_at.gt.${t},and(updated_at.eq.${t},${keyCol}.gt.${pgrstQuote(after.k)})`);
+      } else if (since) {
+        query = query.gte('updated_at', since.toISOString());
+      }
+      query = query
+        .order('updated_at', { ascending: true })
+        .order(keyCol, { ascending: true })
+        .limit(PULL_PAGE_SIZE);
+
+      const { data, error } = await query;
+      if (error) {
+        throw new Error(`Failed to query table ${tableName}: ${error.message}`);
+      }
+      const rows = (data || []) as Record<string, any>[];
+      for (const row of rows) {
+        // Defensive: never take another user's row as ours, whatever the server returned.
+        if (row.user_id !== userId) continue;
+        out.push(mapper(row));
+      }
+      if (rows.length < PULL_PAGE_SIZE) break;
+      const last = rows[rows.length - 1];
+      const next = { t: String(last.updated_at), k: String(last[keyCol]) };
+      if (after && after.t === next.t && after.k === next.k) break; // no progress; never loop forever
+      after = next;
     }
-    query = query.order('updated_at', { ascending: true }).limit(5000);
-    query = query.order('updated_at', { ascending: true }).limit(5000);
-
-    const { data, error } = await query;
-    if (error) {
-      throw new Error(`Failed to query table ${tableName}: ${error.message}`);
-    }
-
-    return (data || []).map(mapper);
+    return out;
   }
 
   // --- Helper Table Mappings ---
@@ -265,6 +399,7 @@ export class SupabaseSyncAdapter implements ISyncAdapter {
   private conflictTarget(localTable: string): string {
     if (localTable === 'devices') return 'user_id,device_id';
     if (localTable === 'user_preferences') return 'user_id';
+    if (localTable === 'audit_log') return 'id'; // server PK is id alone (not pushed by clients)
     return 'user_id,id';
   }
 
@@ -287,6 +422,7 @@ export class SupabaseSyncAdapter implements ISyncAdapter {
       if (!allowed.has(col)) continue;
       if (typeof v === 'bigint') out[col] = v.toString();
       else if (v instanceof Date) out[col] = v.toISOString();
+      else if (v && typeof v === 'object') out[col] = toJsonSafe(v); // JSON columns (settings value)
       else out[col] = v;
     }
     return out;
@@ -298,7 +434,9 @@ export class SupabaseSyncAdapter implements ISyncAdapter {
     for (const [col, v] of Object.entries(row)) {
       if (col === 'user_id') continue;
       const k = snakeToCamel(col);
-      out[k] = bigints.has(k) && v !== null && v !== undefined ? BigInt(v) : v;
+      if (bigints.has(k) && v !== null && v !== undefined) out[k] = BigInt(v);
+      else if (v && typeof v === 'object') out[k] = fromJsonSafe(v);
+      else out[k] = v;
     }
     return out as GenericRecord;
   }

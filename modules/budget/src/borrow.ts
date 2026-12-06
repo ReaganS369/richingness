@@ -83,12 +83,24 @@ function toIso(d: BorrowLedgerOp['date']): string | null {
   return Number.isNaN(t.getTime()) ? null : t.toISOString();
 }
 
-/** Every borrow / repayment / move found in the ledger, oldest first. */
+/**
+ * Undo entries in the ledger use `op-rev-<original id>` (see `reversalId` in @repo/module-finance).
+ * Kept local so this module doesn't depend on the finance module.
+ */
+const REVERSAL_PREFIX = 'op-rev-';
+
+/** Every borrow / repayment / move found in the ledger, oldest first. Pairs that were undone are left out. */
 export function borrowHistory(ledger: BorrowLedgerOp[], records: BorrowRecord[] = []): BorrowHistoryEntry[] {
   const byId = new Map(ledger.map(op => [op.id, op]));
   const recordById = new Map(records.map(r => [r.id, r]));
   const out: BorrowHistoryEntry[] = [];
   const seenPairs = new Set<string>();
+  // A reset or undo appends a reversal for each half; once either half is reversed the pair no longer
+  // moves money (or the ledger is inconsistent), so it must not count as a debt or a repayment.
+  const reversed = new Set<string>();
+  for (const op of ledger) {
+    if (op.id.startsWith(REVERSAL_PREFIX)) reversed.add(op.id.slice(REVERSAL_PREFIX.length));
+  }
 
   for (const op of ledger) {
     if (op.type !== 'ADJUSTMENT') continue;
@@ -97,7 +109,9 @@ export function borrowHistory(ledger: BorrowLedgerOp[], records: BorrowRecord[] 
     if (op.id.startsWith(BORROW_CREDIT)) key = op.id.slice(BORROW_CREDIT.length);
     else if (op.id.startsWith(MOVE_CREDIT)) { key = op.id.slice(MOVE_CREDIT.length); isMove = true; }
     if (!key || seenPairs.has(key)) continue;
-    const debit = byId.get(isMove ? `${MOVE_DEBIT}${key}` : `${BORROW_DEBIT}${key}`);
+    const debitId = isMove ? `${MOVE_DEBIT}${key}` : `${BORROW_DEBIT}${key}`;
+    if (reversed.has(op.id) || reversed.has(debitId)) continue;
+    const debit = byId.get(debitId);
     if (!debit?.referenceId || !op.referenceId) continue;
     seenPairs.add(key);
     const rec = recordById.get(key);
@@ -179,6 +193,30 @@ export function openBorrows(ledger: BorrowLedgerOp[], records: BorrowRecord[] = 
 /** Paise a category owes to all lenders combined. */
 export function owedBy(categoryId: string, borrows: OpenBorrow[]): bigint {
   return borrows.filter(b => b.borrowerId === categoryId).reduce((s, b) => s + b.outstanding, 0n);
+}
+
+/** Paise `borrowerId` still owes `lenderId` (0 if nothing). */
+export function outstandingBetween(borrows: OpenBorrow[], lenderId: string, borrowerId: string): bigint {
+  const b = borrows.find(x => x.lenderId === lenderId && x.borrowerId === borrowerId);
+  return b && b.outstanding > 0n ? b.outstanding : 0n;
+}
+
+/**
+ * How much of a requested repayment can actually be made: never more than is owed, never more than
+ * the borrower has available (when given), never negative. 0 means "nothing to do".
+ */
+export function capRepayment(
+  borrows: OpenBorrow[],
+  lenderId: string,
+  borrowerId: string,
+  requested: bigint,
+  available?: bigint
+): bigint {
+  let amount = requested;
+  const owed = outstandingBetween(borrows, lenderId, borrowerId);
+  if (amount > owed) amount = owed;
+  if (available !== undefined && amount > available) amount = available;
+  return amount > 0n ? amount : 0n;
 }
 
 export interface RepaymentStep {

@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { Bell, X, ChevronRight } from 'lucide-react';
-import { nextDueDate, daysUntil, openBorrows } from '@repo/module-budget';
+import { nextDueDate, nextPayday, daysUntil, openBorrows } from '@repo/module-budget';
 import { formatINR } from '@repo/shared';
 import { useAppStore, AlertPrefs, DEFAULT_ALERT_PREFS, SETTING_ALERTS } from '../app/store';
 import { categoryMoney } from './categoryShares';
@@ -33,15 +33,15 @@ export function useHomeAlerts(): HomeAlert[] {
     const out: HomeAlert[] = [];
     const money = categoryMoney(categories, ledger, new Set(accounts.map(a => a.id)));
     for (const [id, m] of money.byId) {
-      if (prefs.overspent && m.available < -0.004) {
-        out.push({ key: `over-${id}`, kind: 'over', categoryId: id, text: `${m.name} is ${formatINR(BigInt(Math.round(-m.available * 100)))} over`, action: 'Fix' });
-      } else if (prefs.almostUsedUp && m.allocated > 0 && m.spent / m.allocated >= 0.9 && m.available >= 0) {
+      if (prefs.overspent && m.availablePaise < 0n) {
+        out.push({ key: `over-${id}`, kind: 'over', categoryId: id, text: `${m.name} is ${formatINR(-m.availablePaise)} over`, action: 'Fix' });
+      } else if (prefs.almostUsedUp && m.allocated > 0 && m.spent / m.allocated >= 0.9 && m.availablePaise >= 0n) {
         out.push({ key: `almost-${id}`, kind: 'almost', categoryId: id, text: `${m.name} is ${Math.min(100, Math.round((m.spent / m.allocated) * 100))}% spent`, action: 'View' });
       }
     }
     if (prefs.billsDue) {
       for (const s of scheduledSpends) {
-        const next = nextDueDate({ frequency: s.frequency, dueDay: s.dueDay, lastPaidDate: s.lastPaidDate, startDate: s.startDate });
+        const next = nextDueDate(s);
         if (!next) continue;
         const d = daysUntil(next);
         if (d <= 2) out.push({ key: `bill-${s.id}-${next.toISOString().slice(0, 10)}`, kind: 'bill', text: d < 0 ? `${s.name} is overdue` : d === 0 ? `${s.name} is due today` : `${s.name} due in ${d} day${d === 1 ? '' : 's'}`, action: 'Pay' });
@@ -51,7 +51,8 @@ export function useHomeAlerts(): HomeAlert[] {
       const open = openBorrows(ledger, borrowRecords).filter(b => b.outstanding > 0n);
       const payday = incomeSources
         .filter(s => s.isActive && s.frequency !== 'ONE_TIME')
-        .map(s => nextDueDate({ frequency: s.frequency, dueDay: s.dayOfMonth ?? 1 }))
+        // Unknown paydays (old weekly rules with no anchor) are null and never trigger the alert.
+        .map(s => nextPayday(s))
         .filter((x): x is Date => !!x)
         .sort((a, b) => a.getTime() - b.getTime())[0];
       for (const b of open) {

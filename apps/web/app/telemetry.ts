@@ -112,25 +112,19 @@ async function flush() {
   const batch = queue.splice(0, queue.length);
   if (!c || batch.length === 0 || !cloudReady()) return;
   const info = deviceInfo();
-  const signedIn = (() => {
-    try {
-      return Object.keys(localStorage).some(k => k.startsWith('sb-') && k.endsWith('-auth-token'));
-    } catch {
-      return false;
-    }
-  })();
+  const anonymousId = getAnonymousId();
   try {
-    const res = await c.schema('richingness').from('analytics_events').insert(
-      batch.map(e => ({
-        anonymous_id: getAnonymousId(),
-        name: e.name,
-        props: e.props,
-        platform: info.platform,
-        is_signed_in: signedIn,
-        created_at: e.at
-      }))
-    );
-    if (res.error) markCloudUnavailable(res.status || res.error.code);
+    // One RPC per event: the server validates the name, caps props, derives signed-in state and rate-limits.
+    const results = await Promise.all(batch.map(e =>
+      c.schema('richingness').rpc('track_event', {
+        p_anonymous_id: anonymousId,
+        p_name: e.name,
+        p_props: e.props,
+        p_platform: info.platform
+      })
+    ));
+    const failed = results.find(r => r.error);
+    if (failed?.error) markCloudUnavailable(failed.status || failed.error.code);
   } catch {
     // Analytics must never break the app.
   }

@@ -10,6 +10,7 @@ The app talks to the Supabase project in `apps/web/.env.local`. Its `richingness
    1. `supabase/migrations/20260813000000_init_richingness.sql` — only if it was never applied
    2. `supabase/migrations/20261205000100_sync_all_data.sql` — new synced tables, per-user keys, append-only ledger, grants
    3. `supabase/migrations/20261205000200_admin_console.sql` — profiles, roles, admin RPCs, config, announcements, flags, analytics
+   4. `supabase/migrations/20261206000100_audit_fixes.sql` — audit fixes: immutable ledger, stale-write guard, audited admin reads only, `track_event` / `log_user_event` RPCs, suspension bans sign-in
 2. Dashboard → **Project Settings → API → Exposed schemas**: add `richingness` and save.
 3. Reload the app, sign in, and check Settings → the sync card says **Synced**.
 
@@ -48,3 +49,7 @@ The Tauri desktop shell (`apps/desktop`, out of scope) still points at `../web/o
 - **Redirect URLs:** add `https://YOUR-DOMAIN/auth/callback` and `https://YOUR-DOMAIN/auth/update-password` (and the localhost:3002 equivalents for development).
 - **Google sign-in:** enable the Google provider with your OAuth client id/secret.
 
+
+## 6. Account deletion depends on your project's grants
+
+`delete_my_account` and `admin_delete_user` run `DELETE FROM auth.users` as the `postgres` role. Supabase has tightened access to the `auth` schema over time; if your project refuses it, both functions return a clear error and you delete the user from **Authentication → Users** in the dashboard instead. Test once on staging. The same applies to suspension, which sets `auth.users.banned_until` and removes sessions — if that is refused the suspension still applies inside Richingness and the audit row notes it.

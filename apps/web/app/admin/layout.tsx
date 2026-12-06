@@ -28,10 +28,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   useEffect(() => {
     adminApi.whoAmI().then(setMe).catch(() => {});
     // Keep the middleware cookie fresh while working in the console.
-    const sub = supabase?.auth.onAuthStateChange((_e, session) => {
+    const sub = supabase?.auth.onAuthStateChange((event, session) => {
+      const secure = location.protocol === 'https:' ? '; Secure' : '';
       if (session?.access_token) {
         const maxAge = Math.max(60, (session.expires_at ?? 0) - Math.floor(Date.now() / 1000));
-        document.cookie = `rch-at=${session.access_token}; Max-Age=${maxAge}; path=/; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
+        document.cookie = `rch-at=${session.access_token}; Max-Age=${maxAge}; path=/; SameSite=Lax${secure}`;
+      } else if (event === 'SIGNED_OUT') {
+        // Signed out (here or in another tab): drop the gate cookie and leave the console.
+        document.cookie = `rch-at=; Max-Age=0; path=/; SameSite=Lax${secure}`;
+        location.replace('/');
       }
     });
     document.documentElement.classList.add('dark');
